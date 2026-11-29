@@ -88,7 +88,30 @@ class SellerIdentityTests(unittest.TestCase):
         self.assertEqual(row["seller_name"], "Rendered Store Name")
 
 
+
+class LiveUpsertClearsSoldAtTests(unittest.TestCase):
+    def test_detail_row_sends_sold_at_null_when_listing_is_live(self) -> None:
+        row = api.detail_to_listing_row(
+            {"id": 789, "state": "for_sale", "price": 250},
+            dt.datetime(2026, 11, 29, tzinfo=dt.timezone.utc),
+        )
+        self.assertTrue(row["is_active"])
+        self.assertIn("sold_at", row)
+        self.assertIsNone(row["sold_at"])
+
+    def test_detail_row_keeps_other_nulls_out_of_the_payload(self) -> None:
+        row = api.detail_to_listing_row(
+            {"id": 790},
+            dt.datetime(2026, 11, 29, tzinfo=dt.timezone.utc),
+        )
+        self.assertIsNone(row["sold_at"])
+        self.assertNotIn("first_seen_at", row)
+        # Optional fields that were missing should still be omitted.
+        self.assertNotIn("description", row)
+
+
 class CatalogCompletionGuardTests(unittest.TestCase):
+
     @patch.object(api, "mark_unseen_after_complete_catalog")
     def test_incomplete_walk_never_calls_mark_unseen(self, mark_unseen) -> None:
         incomplete_states = (
