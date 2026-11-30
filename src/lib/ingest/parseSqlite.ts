@@ -11,7 +11,7 @@ async function getSql(): Promise<SqlJsStatic> {
   _sql = await initSqlJs({
     // Pull the wasm from the official jsDelivr CDN — avoids bundling it.
     locateFile: (file) =>
-      `https://cdn.jsdelivr.net/npm/sql.js@1.11.0/dist/${file}`,
+      `https://cdn.jsdelivr.net/npm/sql.js@1.17.0/dist/${file}`,
   });
   return _sql;
 }
