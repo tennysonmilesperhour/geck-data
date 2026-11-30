@@ -70,7 +70,7 @@ export async function upsertBatched<T extends Record<string, unknown>>(
   let sent = 0;
   const errors: { batch: number; message: string }[] = [];
   for (let i = 0; i < rows.length; i += batchSize) {
-    const slice = rows.slice(i, i + batchSize);
+    const slice: Record<string, unknown>[] = rows.slice(i, i + batchSize);
     const { error } = await client.from(table).upsert(slice, { onConflict: pk });
     if (error) {
       errors.push({ batch: Math.floor(i / batchSize) + 1, message: error.message });
