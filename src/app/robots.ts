@@ -21,6 +21,9 @@ export default function robots(): MetadataRoute.Robots {
         "/data-admin",
         "/upload",
         "/watchlist",
+        // Team page (1 Dec 2026): every visit reads row counts from the big
+        // listing tables, and it is no use in a search index.
+        "/status/pipeline",
         // TEMPORARY (2026-09-15): emergency brake on the Supabase Disk IO
         // budget. /combo and /trait are combinatorial page spaces, and their
         // internal links carry filter state, so a crawler walks thousands of

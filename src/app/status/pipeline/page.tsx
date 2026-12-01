@@ -4,12 +4,16 @@
 //      four weeks and nothing on this page showed it).
 //   2. Ingest streams - per-table row counts + newest-event age for the
 //      extension event stream.
-// Stream counts read via the anon key (public-read RLS); the scraper
-// panel reads scrape_runs server-side via the admin client because that
-// table has no public-read policy.
+// Both read server-side with the server key. The stream tables hold single
+// listings and sellers, closed to the public key since 13 Oct 2026, so the
+// public key's reads were refused for every signed-out visitor and seven of
+// the nine streams showed an error. Only counts and the newest timestamp
+// reach the page. scrape_runs has no public-read policy at all, so the
+// scraper panel uses the admin client.
 import Link from "next/link";
+import { unstable_cache } from "next/cache";
 import { Panel, SectionHeader, StatusPill } from "@/components/ui/Panel";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchScraperHealth, type ScraperHealth } from "@/lib/status/scrapers";
 import { fmtInt, fmtRelative } from "@/lib/format";
@@ -98,19 +102,11 @@ function classify(
   return { status: "idle", label: "Stale", tone: "No events in 24 h+" };
 }
 
-export default async function StatusPage() {
-  const supabase = await createClient();
+async function fetchStreamResults(): Promise<StreamResult[]> {
+  const supabase = createPublicClient();
   const sevenDaysAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
 
-  let scrapers: ScraperHealth[] = [];
-  let scrapersError: string | null = null;
-  try {
-    scrapers = await fetchScraperHealth(createAdminClient());
-  } catch (e) {
-    scrapersError = e instanceof Error ? e.message : "unavailable";
-  }
-
-  const results: StreamResult[] = await Promise.all(
+  return Promise.all(
     STREAMS.map(async (stream): Promise<StreamResult> => {
       const [totalRes, weekRes, newestRes] = await Promise.all([
         supabase.from(stream.table).select("*", { count: "exact", head: true }),
@@ -142,6 +138,27 @@ export default async function StatusPage() {
       };
     }),
   );
+}
+
+// Nine exact counts on the big listing tables per load add up when a crawler
+// or a reload hits this page, so the counts are kept for 5 minutes, the same
+// as the market freshness numbers.
+const getStreamResults = unstable_cache(
+  fetchStreamResults,
+  ["pipeline-stream-counts-v1"],
+  { revalidate: 300, tags: ["market-freshness"] },
+);
+
+export default async function StatusPage() {
+  let scrapers: ScraperHealth[] = [];
+  let scrapersError: string | null = null;
+  try {
+    scrapers = await fetchScraperHealth(createAdminClient());
+  } catch (e) {
+    scrapersError = e instanceof Error ? e.message : "unavailable";
+  }
+
+  const results = await getStreamResults();
 
   const newestOverall =
     results
@@ -168,7 +185,8 @@ export default async function StatusPage() {
           <p className="mt-2 max-w-2xl text-sm text-ink-400">
             Two feeds keep this site fresh: the scheduled scrapers (GitHub
             Actions) and the browser extension&rsquo;s event stream. Both are
-            tracked below, live from Supabase on every request. If every
+            tracked below from Supabase: the scrapers on every request, the
+            streams at most 5 minutes old. If every
             stream says <span className="font-mono text-ink-300">Stale</span>{" "}
             or <span className="font-mono text-ink-300">No activity</span>,
             nothing is reaching the database. Admins: drill into{" "}
@@ -269,7 +287,7 @@ export default async function StatusPage() {
       <SectionHeader
         eyebrow="Ingest streams"
         title="Is the extension writing to Supabase?"
-        description="Counts and timestamps read live from Supabase on every request."
+        description="Counts and timestamps from Supabase, refreshed every 5 minutes."
       />
       <Panel padded={false}>
         <table className="w-full text-sm">
