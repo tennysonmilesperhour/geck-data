@@ -27,9 +27,15 @@ export default function Header() {
   const [loaded, setLoaded] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
-  const supabase = useMemo(() => createClient(), []);
+  // Built in the browser only. Prerender renders this component too, and a
+  // session client created there does auth work that has no use on the server.
+  const supabase = useMemo(
+    () => (typeof window === "undefined" ? null : createClient()),
+    [],
+  );
 
   useEffect(() => {
+    if (!supabase) return;
     let active = true;
     supabase.auth.getUser().then(async ({ data }) => {
       if (!active) return;
@@ -55,7 +61,7 @@ export default function Header() {
   }, [supabase]);
 
   async function logout() {
-    await supabase.auth.signOut();
+    await supabase?.auth.signOut();
     router.refresh();
     router.push("/");
   }

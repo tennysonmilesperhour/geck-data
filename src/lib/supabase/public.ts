@@ -3,6 +3,8 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { getPublicSupabaseEnv } from "./env";
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
 // Cookie-free server client for page data. Unlike the session client, this
 // does not opt a Server Component into request-time rendering, so callers can
 // safely put results behind Next's Data Cache.
@@ -29,12 +31,15 @@ export function createPublicClient() {
     );
   }
 
-  return createClient(config.url, serviceKey ?? config.key, {
-    db: { schema: config.schema },
-    auth: {
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      persistSession: false,
-    },
+  const key = serviceKey ?? config.key;
+  return createClient(config.url, key, {
+    // Every request is bounded. A read that never answers must fail (and fall
+    // back) instead of holding a prerender worker past Next's 60 second limit,
+    // and supabase-js 2.120 retries GETs with backoff, which stacks up when a
+    // build renders dozens of pages at once. The data cache is the retry.
+    db: { schema: config.schema, timeout: REQUEST_TIMEOUT_MS, retry: false },
+    // This client only reads with a fixed key. Passing the key as the access
+    // token skips the auth client (session lookup, auth listener) entirely.
+    accessToken: async () => key,
   });
 }
