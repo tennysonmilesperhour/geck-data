@@ -2267,6 +2267,7 @@ def main() -> int:
             page_rows: list[dict[str, Any]] = []
             page_unchanged: list[str] = []
             page_already_seen: list[str] = []
+            page_detail_failed: list[str] = []
             walk_now = dt.datetime.now(dt.timezone.utc)
             page_details: list[
                 tuple[str, dict[str, Any], dt.datetime, Optional[str]]
@@ -2331,8 +2332,13 @@ def main() -> int:
                     log(f"WARN detail {listing_id}: {safe_error(exc)}")
                     failed += 1
                     if mode == "catalog":
-                        walk_incomplete = True
-                        hole_pages.append(page)
+                        # The list page just showed this listing, so it is
+                        # still up. It is recorded as seen below rather than
+                        # calling the walk incomplete: until 2 Dec 2026 one
+                        # failed detail read out of about 7,500 cancelled
+                        # the day's came-down sweep, so no sold or removed
+                        # events were written.
+                        page_detail_failed.append(listing_id)
                     continue
 
                 listed_at = _parse_iso(detail.get("first_listed")) or listed_date
@@ -2366,6 +2372,19 @@ def main() -> int:
                 page_rows.append(row)
                 page_details.append(
                     (row["listing_id"], detail, listed_at, row.get("seller_slug"))
+                )
+
+            if page_detail_failed:
+                # Keep them live for the sweep. Their stored details stay
+                # as they were; the next walk reads them again. Only a failed
+                # write leaves the walk incomplete.
+                kept = touch_seen(supabase, page_detail_failed, walk_now.isoformat())
+                if kept < len(page_detail_failed):
+                    walk_incomplete = True
+                    hole_pages.append(page)
+                log(
+                    f"page {page}: {len(page_detail_failed)} detail reads failed, "
+                    f"{kept} kept as seen"
                 )
 
             if page_already_seen:

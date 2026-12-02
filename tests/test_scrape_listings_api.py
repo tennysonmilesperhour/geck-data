@@ -1269,6 +1269,85 @@ class CatalogTunnelWalkTests(unittest.TestCase):
         )
         return {"results": items, "next": "more" if nxt else None}
 
+    def _walk_with_failed_detail(self, touch):
+        fetcher = self._fetcher()
+        first = {
+            "results": [
+                {"key": "1", "category_name": "Crested Gecko", "price": 120},
+                {"key": "2", "category_name": "Crested Gecko", "price": 150},
+            ] + [
+                {"key": f"other-{i}", "category_name": "Leopard Gecko", "price": 90}
+                for i in range(48)
+            ],
+            "next": "more",
+        }
+
+        def list_page(page, _fetcher, backoffs=(), fail_fast_connection=False):
+            return first if page == 1 else self._page("3", nxt=False, fillers=0)
+
+        def detail(listing_id, _fetcher, backoffs, **_kwargs):
+            if listing_id == "2":
+                raise RuntimeError("detail read timed out")
+            return {
+                "id": listing_id,
+                "owner": {"id": "seller"},
+                "category": {"name": "Crested Gecko"},
+                "price": 120,
+            }
+
+        env = {
+            "INGEST_MODE": "catalog",
+            "MAX_PAGES": "10",
+            "SKIP_UNCHANGED": "0",
+            "MIN_CATALOG_PAGES": "1",
+            "MIN_CATALOG_WRITES": "1",
+            "EXPECTED_CATALOG_PAGES": "2",
+            "CATALOG_RESUME": "0",
+            "CATALOG_SESSION_ROTATE_PAGES": "0",
+            "MORPHMARKET_PAGE_RETRIES": "0",
+        }
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(api, "apply_cli_args", return_value=False),
+            patch.object(api, "get_supabase", return_value=object()),
+            patch.object(api, "close_abandoned_runs"),
+            patch.object(api, "start_scrape_run", return_value=993),
+            patch.object(api, "MorphMarketFetcher", return_value=fetcher),
+            patch.object(api, "fetch_list_page", side_effect=list_page),
+            patch.object(api, "fetch_detail", side_effect=detail),
+            patch.object(api, "touch_seen", side_effect=touch),
+            patch.object(api, "upsert_listings", side_effect=lambda _s, _r, rows: len(rows)),
+            patch.object(api, "write_image_and_gallery_rows"),
+            patch.object(api, "patch_canonical_extras"),
+            patch.object(api, "mark_unseen_if_safe", return_value=True) as mark,
+            patch.object(api, "finalise_scrape_run") as finalise,
+            patch.object(api, "request_after_scrape"),
+            patch.object(api, "notify_discord_failure"),
+            patch.object(api.time, "sleep"),
+            patch.object(api, "retry_delay", side_effect=lambda base: base),
+        ):
+            api.main()
+        return mark, finalise
+
+    def test_failed_detail_read_keeps_the_listing_and_the_sweep(self) -> None:
+        touched: list[str] = []
+
+        def touch(_sb, ids, _at):
+            touched.extend(ids)
+            return len(ids)
+
+        mark, finalise = self._walk_with_failed_detail(touch)
+        # The list page showed listing 2, so it is kept as seen ...
+        self.assertEqual(touched, ["2"])
+        # ... and the came-down sweep still runs on a walk that reached its end.
+        self.assertTrue(mark.call_args.kwargs["complete"])
+        # The run still reports the failure.
+        self.assertEqual(finalise.call_args.kwargs["status"], "partial")
+
+    def test_failed_sighting_write_still_skips_the_sweep(self) -> None:
+        mark, _finalise = self._walk_with_failed_detail(lambda _sb, _ids, _at: 0)
+        self.assertFalse(mark.call_args.kwargs["complete"])
+
     def test_forced_tunnel_error_rotates_and_the_walk_continues(self) -> None:
         fetcher = self._fetcher()
         seen: list[int] = []
