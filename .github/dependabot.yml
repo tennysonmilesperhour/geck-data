@@ -13,6 +13,10 @@ updates:
     directory: /scripts
     schedule:
       interval: weekly
+    ignore:
+      # supabase-py's realtime client caps websockets below 16; it moves with supabase.
+      - dependency-name: websockets
+        update-types: ["version-update:semver-major"]
     groups:
       pip-minor-patch:
         update-types:
