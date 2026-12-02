@@ -20,67 +20,97 @@ import { fmtInt, fmtRelative } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
+// Who writes a stream decides what "on time" means. The scheduled scrapers
+// (GitHub Actions) read MorphMarket on weekdays, with a newest-listings check
+// every other day, so a gap over a weekend is normal. The browser extension
+// writes the event-only streams, and only while someone browses with it.
+type Feed = "scrapers" | "extension";
+
 type Stream = {
   table: string;
   timeCol: string;
   label: string;
   note: string;
+  feed: Feed;
+  // Older than this, the stream is stale. Scraper streams allow for the
+  // weekend and for GitHub starting scheduled runs hours late.
+  staleAfterHours: number;
 };
+
+const SCRAPER_STALE_HOURS = 80;
 
 const STREAMS: Stream[] = [
   {
     table: "market_listings",
     timeCol: "last_seen_at",
     label: "Listings seen",
-    note: "every listingSeen event bumps this, the single best signal that the extension is scanning right now",
+    note: "bumped by the weekday catalog walk, the newest-listings check and any extension listingSeen event",
+    feed: "scrapers",
+    staleAfterHours: SCRAPER_STALE_HOURS,
   },
   {
     table: "market_listings",
     timeCol: "first_seen_at",
     label: "New listings discovered",
     note: "a listing_id we hadn't seen before",
+    feed: "scrapers",
+    staleAfterHours: SCRAPER_STALE_HOURS,
   },
   {
     table: "price_drops",
     timeCol: "observed_at",
     label: "Price drops",
     note: "explicit old→new price deltas",
+    feed: "scrapers",
+    staleAfterHours: SCRAPER_STALE_HOURS,
   },
   {
     table: "listing_status_events",
     timeCol: "observed_at",
     label: "Status events",
-    note: "sold / live / hold / removed / returned transitions",
+    note: "sold / live / hold / removed / returned transitions; removals come from the sweep after a catalog walk that reached its last page",
+    feed: "scrapers",
+    staleAfterHours: SCRAPER_STALE_HOURS,
   },
   {
     table: "price_history",
     timeCol: "observed_at",
     label: "Price observations",
     note: "every price tick, whether changed or not",
+    feed: "scrapers",
+    staleAfterHours: SCRAPER_STALE_HOURS,
   },
   {
     table: "auction_results",
     timeCol: "closed_at",
     label: "Auction closes",
     note: "final price + bid count at auction end",
+    feed: "extension",
+    staleAfterHours: 24,
   },
   {
     table: "seller_snapshots",
     timeCol: "observed_at",
     label: "Seller snapshots",
     note: "periodic per-seller feedback / inventory metrics",
+    feed: "extension",
+    staleAfterHours: 24,
   },
   {
     table: "show_mentions",
     timeCol: "observed_at",
     label: "Show mentions",
     note: "expo / show references parsed from listing text",
+    feed: "extension",
+    staleAfterHours: 24,
   },
   {
     table: "cross_platform_listings",
     timeCol: "last_seen_at",
     label: "Cross-platform listings",
     note: "Feedle Air, Feedle KRW, TikisGeckos, Altitude Exotics. Not MorphMarket.",
+    feed: "scrapers",
+    staleAfterHours: 36,
   },
 ];
 
@@ -94,12 +124,27 @@ type StreamResult = {
 
 function classify(
   newestIso: string | null,
+  stream?: Stream,
 ): { status: "ready" | "busy" | "idle" | "info"; label: string; tone: string } {
-  if (!newestIso) return { status: "idle", label: "No activity", tone: "No events yet" };
+  if (!newestIso) {
+    if (stream?.feed === "extension") {
+      return {
+        status: "info",
+        label: "Extension only",
+        tone: "Only the browser extension sends these, and none have arrived",
+      };
+    }
+    return { status: "idle", label: "No activity", tone: "No events yet" };
+  }
   const ageMin = Math.max(0, (Date.now() - new Date(newestIso).getTime()) / 60000);
   if (ageMin < 15) return { status: "ready", label: "Live", tone: "Fresh (<15 min)" };
-  if (ageMin < 60 * 24) return { status: "busy", label: "Lagging", tone: "Quiet for a while" };
-  return { status: "idle", label: "Stale", tone: "No events in 24 h+" };
+  const staleAfterHours = stream?.staleAfterHours ?? 24;
+  if (ageMin < 60 * staleAfterHours) {
+    return stream?.feed === "scrapers"
+      ? { status: "ready", label: "On schedule", tone: "Within the scrapers' usual gap" }
+      : { status: "busy", label: "Lagging", tone: "Quiet for a while" };
+  }
+  return { status: "idle", label: "Stale", tone: `No events in ${staleAfterHours} h+` };
 }
 
 async function fetchStreamResults(): Promise<StreamResult[]> {
@@ -312,7 +357,7 @@ export default async function StatusPage() {
           </thead>
           <tbody className="divide-y divide-ink-700/60">
             {results.map((r) => {
-              const cls = classify(r.newest);
+              const cls = classify(r.newest, r.stream);
               return (
                 <tr key={`${r.stream.table}-${r.stream.timeCol}`}>
                   <td className="px-4 py-3">
@@ -353,22 +398,27 @@ export default async function StatusPage() {
         description="What to look for, and what to do when it's off."
       />
       <div className="grid gap-3 md:grid-cols-3">
-        <Panel title="Live (green)">
+        <Panel title="Live / On schedule">
           <p className="text-sm text-ink-300">
-            Newest event in this stream landed less than 15 minutes ago. The
-            plugin is actively scanning and writes are reaching Supabase.
+            Live: the newest event landed less than 15 minutes ago. On
+            schedule: a scraper stream updated within its usual gap (the
+            catalog runs on weekdays, so up to 80 hours covers a weekend and
+            a late GitHub start).
           </p>
         </Panel>
-        <Panel title="Lagging (amber)">
+        <Panel title="Lagging / Extension only">
           <p className="text-sm text-ink-300">
-            Newest event is 15 min – 24 h old. Could be normal (the extension
-            isn&rsquo;t open) or could be a quiet period on MorphMarket. Not
-            a problem on its own; worth watching.
+            Lagging: an extension stream has been quiet for up to 24 hours,
+            usually because nobody is browsing with it. Extension only: only
+            the browser extension writes this stream, and nothing has
+            arrived. That is expected while the extension is not in use.
           </p>
         </Panel>
-        <Panel title="Stale / No activity (grey)">
+        <Panel title="Stale / No activity">
           <p className="text-sm text-ink-300">
-            Nothing in 24 h or the table is empty. Re-check:{" "}
+            Older than the stream&rsquo;s gap, or the table is empty. For a
+            scraper stream, check the Scheduled scrapers panel above and the
+            GitHub Actions runs. For the extension, check the{" "}
             <code>INGEST_API_KEY</code> env var, the extension&rsquo;s target
             host, and <code>/admin/analytics</code> → Ingest audit for 4xx /
             5xx responses.
