@@ -3,6 +3,7 @@
 // Deliberately small and framework-free (no Recharts, no re-using the big D3
 // components in src/components/charts) so this bundle stays lean. Each chart
 // is layout-agnostic; the caller sets the container size.
+import { useId } from "react";
 import type { DayPoint } from "./aggregations";
 
 export const PALETTE = {
@@ -123,9 +124,11 @@ export function AreaChart({
   color?: string;
   title?: string;
 }) {
+  // useId is stable across renders and unique per chart; strip the
+  // punctuation React adds so it is a plain fragment id for url(#...).
+  const gradId = `grad-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   if (data.length === 0) return <EmptyChart label="No data" />;
   const max = niceMax(Math.max(1, ...data.map((d) => d.count)));
-  const gradId = `grad-${Math.random().toString(36).slice(2, 8)}`;
 
   const linePath = data
     .map((d, i) => {

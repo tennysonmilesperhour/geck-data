@@ -25,7 +25,7 @@ export default function KpiCard({ label, value, sub, tone = "default", delta }: 
   const deltaPositive = delta && delta.value >= 0;
   return (
     <div className="group relative overflow-hidden rounded-lg border border-ink-700 bg-ink-800 p-4 shadow-panel transition hover:border-ink-600">
-      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ink-600/50 to-transparent" />
+      <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-ink-600/50 to-transparent" />
       <div className="flex items-baseline justify-between">
         <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-400">
           {label}

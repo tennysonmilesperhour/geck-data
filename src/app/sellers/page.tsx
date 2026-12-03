@@ -84,7 +84,7 @@ export default async function BreedersPage({ searchParams }: { searchParams?: Pr
   };
   const filtered = Boolean(q || focusMorph || pricingF || stageF);
   const inputCls =
-    "w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-ink-100 focus:border-claude focus:outline-none";
+    "w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-ink-100 focus:border-claude focus:outline-hidden";
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">

@@ -67,7 +67,7 @@ function LoginForm() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-ink-100 placeholder-ink-500 focus:border-claude focus:outline-none"
+            className="w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-ink-100 placeholder-ink-500 focus:border-claude focus:outline-hidden"
             autoComplete="email"
           />
         </div>
@@ -79,7 +79,7 @@ function LoginForm() {
             minLength={6}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-ink-100 placeholder-ink-500 focus:border-claude focus:outline-none"
+            className="w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2.5 text-ink-100 placeholder-ink-500 focus:border-claude focus:outline-hidden"
             autoComplete={mode === "signin" ? "current-password" : "new-password"}
           />
         </div>
@@ -93,7 +93,7 @@ function LoginForm() {
           />
           <span>Stay logged in on this browser</span>
         </label>
-        <p className="-mt-2 text-xs text-ink-500">
+        <p className="text-xs text-ink-500">
           {stayLoggedIn
             ? "Session survives closing the tab and re-opening the browser."
             : "Session ends when you close this tab."}

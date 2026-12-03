@@ -5,11 +5,15 @@ each phase ships. The audit details below are the baseline.
 
 ## Stack
 
-- **Framework**: Next.js 14.2.15, App Router, React 18.3.
-- **Language**: TypeScript 5. `tsc --noEmit` clean as of audit.
-  `tsconfig.json` still uses the deprecated `baseUrl` option; a
-  one-line fix lands in DECISIONS as housekeeping.
-- **Styling**: Tailwind 3.4. Custom theme tokens (`ink-*`,
+- **Framework**: Next.js 16.4 (Turbopack builds), App Router, React 19.3.
+- **Language**: TypeScript 7 (`npx tsc --noEmit` runs the native 7.0
+  compiler, installed as `@typescript/native`). The `typescript` package
+  name points at `@typescript/typescript6`, the 6.0 API that
+  typescript-eslint and `next build` still need.
+- **Linting**: ESLint 10 with `eslint-config-next/core-web-vitals` in
+  `eslint.config.mjs` (`next lint` was removed in Next.js 16).
+- **Styling**: Tailwind 4.3, configured in CSS (`@theme` in
+  `src/app/globals.css`; there is no `tailwind.config.ts`). Custom theme tokens (`ink-*`,
   `forest-*`, `claude-*`, `ready`, `busy`, `warn`, `danger`,
   `info`). Two themed atmospheres: default slate-ish, plus a
   `.market-theme` scope used on `/market` and `/whats-it-worth`.
@@ -209,13 +213,13 @@ are visible, hidden, etc.) live in `SettingsDrawer`.
 **Verdict**: not a mess. Keep D3. The spec's offer to consolidate is
 not needed.
 
-## Auth and middleware
+## Auth and proxy
 
-- `src/middleware.ts` runs only on the session-protected routes matched in its
+- `src/proxy.ts` (Next.js 16's name for middleware) runs only on the session-protected routes matched in its
   exported config: `/upload`, `/api/upload`, `/admin`, `/data-admin`,
   `/watchlist`, and `/alerts`. It refreshes Supabase session cookies and gates
   those routes to logged-in users. Public catalog and static asset requests do
-  not invoke middleware. It passes through if Supabase env vars are missing so
+  not invoke the proxy. It passes through if Supabase env vars are missing so
   a misconfigured preview does not fail during cold start.
 - `Header.tsx` reads `profiles.role` on the client and adds an
   "Analytics" link for admins. The admin layout

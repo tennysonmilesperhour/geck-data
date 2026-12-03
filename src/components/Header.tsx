@@ -85,7 +85,7 @@ export default function Header() {
   ));
 
   return (
-    <header className="sticky top-0 z-30 border-b border-ink-700 bg-ink-950/90 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-ink-700 bg-ink-950/90 backdrop-blur-sm">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-6 px-4 sm:px-6">
         <Link href="/" className="flex shrink-0 items-center gap-2.5 text-ink-50">
           <Logo size={28} />

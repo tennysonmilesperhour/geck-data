@@ -8,35 +8,41 @@
 // Polls on an interval and whenever the tab regains focus (covers the common
 // case of a phone waking from sleep on a page left open for hours). No-ops in
 // local dev, where both ids are "dev".
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 const CURRENT_BUILD = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
 const POLL_MS = 60_000;
+
+// The build id of the deployment serving requests right now, or null when it
+// cannot be read (hidden tab, offline, dev build on the server).
+async function fetchLiveBuild(): Promise<string | null> {
+  if (typeof document !== "undefined" && document.hidden) return null;
+  try {
+    const res = await fetch("/api/version", { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { buildId?: string };
+    return data.buildId && data.buildId !== "dev" ? data.buildId : null;
+  } catch {
+    // Offline or transient error: leave state as-is and retry next tick.
+    return null;
+  }
+}
 
 export default function VersionToast() {
   const [latestBuild, setLatestBuild] = useState<string | null>(null);
   // Track which build the user dismissed so the toast stays hidden for that
   // version but can reappear if an even newer deploy lands.
-  const dismissedRef = useRef<string | null>(null);
-
-  const check = useCallback(async () => {
-    // Nothing to compare against in dev / when the id wasn't injected.
-    if (CURRENT_BUILD === "dev") return;
-    if (typeof document !== "undefined" && document.hidden) return;
-    try {
-      const res = await fetch("/api/version", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as { buildId?: string };
-      if (data.buildId && data.buildId !== "dev") {
-        setLatestBuild(data.buildId);
-      }
-    } catch {
-      // Offline or transient error — leave state as-is and retry next tick.
-    }
-  }, []);
+  const [dismissedBuild, setDismissedBuild] = useState<string | null>(null);
 
   useEffect(() => {
+    // Nothing to compare against in dev / when the id wasn't injected.
     if (CURRENT_BUILD === "dev") return;
+    let active = true;
+    const check = () => {
+      void fetchLiveBuild().then((buildId) => {
+        if (active && buildId) setLatestBuild(buildId);
+      });
+    };
     check();
     const id = window.setInterval(check, POLL_MS);
     const onFocus = () => check();
@@ -46,16 +52,17 @@ export default function VersionToast() {
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      active = false;
       window.clearInterval(id);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [check]);
+  }, []);
 
   const stale =
     latestBuild !== null &&
     latestBuild !== CURRENT_BUILD &&
-    latestBuild !== dismissedRef.current;
+    latestBuild !== dismissedBuild;
 
   if (!stale) return null;
 
@@ -84,7 +91,7 @@ export default function VersionToast() {
           <button
             type="button"
             onClick={() => {
-              dismissedRef.current = latestBuild;
+              setDismissedBuild(latestBuild);
               setLatestBuild(null);
             }}
             aria-label="Dismiss"

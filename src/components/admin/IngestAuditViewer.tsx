@@ -4,7 +4,7 @@
 // and (for the multipart path) how many files and of what kinds.
 //
 // Reads from public.ingest_audit (admin-only via RLS; see 0004 migration).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Panel } from "@/components/ui/Panel";
 import KpiCard from "@/components/ui/KpiCard";
@@ -36,6 +36,26 @@ const PERIOD_MS: Record<string, number | null> = {
 };
 const PERIODS = Object.keys(PERIOD_MS);
 
+// One page of rows for the chosen period. Errors come back as a message so
+// the viewer can show them without throwing.
+async function loadRows(period: string): Promise<{ rows: Row[]; error: string | null }> {
+  const supabase = createClient();
+  let q = supabase
+    .from("ingest_audit")
+    .select(
+      "id, received_at, source_tag, content_type, event_count, ok_count, failed_count, duration_ms, status_code, error_summary, event_types, file_count, client_ip_hash, user_agent",
+    )
+    .order("received_at", { ascending: false })
+    .limit(500);
+  const cutoff = PERIOD_MS[period];
+  if (cutoff != null) {
+    q = q.gte("received_at", new Date(Date.now() - cutoff).toISOString());
+  }
+  const { data, error } = await q;
+  if (error) return { rows: [], error: error.message };
+  return { rows: (data ?? []) as Row[], error: null };
+}
+
 export default function IngestAuditViewer() {
   const [rows, setRows] = useState<Row[]>([]);
   const [period, setPeriod] = useState<string>("24h");
@@ -45,34 +65,34 @@ export default function IngestAuditViewer() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
-  const fetchRows = useCallback(async () => {
-    setLoading(true);
-    setErr(null);
-    const supabase = createClient();
-    let q = supabase
-      .from("ingest_audit")
-      .select(
-        "id, received_at, source_tag, content_type, event_count, ok_count, failed_count, duration_ms, status_code, error_summary, event_types, file_count, client_ip_hash, user_agent",
-      )
-      .order("received_at", { ascending: false })
-      .limit(500);
-    const cutoff = PERIOD_MS[period];
-    if (cutoff != null) {
-      q = q.gte("received_at", new Date(Date.now() - cutoff).toISOString());
-    }
-    const { data, error } = await q;
-    if (error) {
-      setErr(error.message);
-      setRows([]);
-    } else {
-      setRows((data ?? []) as Row[]);
-    }
-    setLoading(false);
-  }, [period]);
+  // Bumped by the Refresh button to load the same period again.
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
-    void fetchRows();
-  }, [fetchRows]);
+    let active = true;
+    void loadRows(period).then((result) => {
+      if (!active) return;
+      setErr(result.error);
+      setRows(result.rows);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [period, reloads]);
+
+  function changePeriod(next: string) {
+    if (next === period) return;
+    setLoading(true);
+    setErr(null);
+    setPeriod(next);
+  }
+
+  function refresh() {
+    setLoading(true);
+    setErr(null);
+    setReloads((n) => n + 1);
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -144,7 +164,7 @@ export default function IngestAuditViewer() {
                 <button
                   key={p}
                   type="button"
-                  onClick={() => setPeriod(p)}
+                  onClick={() => changePeriod(p)}
                   className={`px-2 py-1 ${
                     p === period ? "bg-ink-700 text-ink-50" : "text-ink-300 hover:bg-ink-800"
                   }`}
@@ -171,7 +191,7 @@ export default function IngestAuditViewer() {
             />
             <button
               type="button"
-              onClick={() => void fetchRows()}
+              onClick={refresh}
               disabled={loading}
               className="rounded-md border border-ink-700 bg-ink-850 px-2 py-1 text-xs text-ink-200 hover:border-ink-600 disabled:opacity-50"
             >
@@ -363,7 +383,7 @@ function Field({
       <h3 className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-ink-400">
         {label}
       </h3>
-      <p className={`break-words text-ink-200 ${mono ? "font-mono text-[11px]" : ""}`}>
+      <p className={`wrap-break-word text-ink-200 ${mono ? "font-mono text-[11px]" : ""}`}>
         {value}
       </p>
     </section>

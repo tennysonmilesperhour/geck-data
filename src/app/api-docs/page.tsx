@@ -20,6 +20,7 @@ export default function ApiDocsPage() {
   return (
     <div className="page-rise space-y-8">
       <SectionHeader
+        margin="mb-8"
         eyebrow="Developer"
         title="Public API"
         description="Read-only HTTP endpoints under geck-data.vercel.app. All return JSON unless noted. Rate limit: courteous use; we may throttle at the edge if a single IP hammers an endpoint."

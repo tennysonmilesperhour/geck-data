@@ -3,17 +3,23 @@
 // and every color token in globals.css reads from it. The choice is saved
 // in localStorage so the inline script in layout.tsx can apply it before
 // the first paint on the next visit (no flash of the wrong theme).
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export const THEME_KEY = "geck-theme";
 type Theme = "dark" | "light";
 
-export default function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("dark");
+// The <html data-theme> attribute is the source of truth. Watch it so the
+// button follows the theme the inline script applied before hydration.
+function subscribeToTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}
+const readTheme = (): Theme => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+const serverTheme = (): Theme => "dark";
 
-  useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
-  }, []);
+export default function ThemeToggle() {
+  const theme = useSyncExternalStore(subscribeToTheme, readTheme, serverTheme);
 
   function toggle() {
     const next: Theme = theme === "dark" ? "light" : "dark";
@@ -24,7 +30,6 @@ export default function ThemeToggle() {
     } catch {
       // Private mode or blocked storage: the switch still works for this visit.
     }
-    setTheme(next);
   }
 
   const label = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";

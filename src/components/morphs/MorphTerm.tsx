@@ -77,7 +77,7 @@ function Glossed({ name, description }: { name: string; description: string }) {
 
   return (
     <span
-      className="relative inline cursor-help underline decoration-dotted decoration-ink-500 underline-offset-[3px] outline-none transition hover:decoration-claude-glow focus-visible:decoration-claude-glow"
+      className="relative inline cursor-help underline decoration-dotted decoration-ink-500 underline-offset-[3px] transition hover:decoration-claude-glow focus-visible:decoration-claude-glow"
       aria-label={`${name}: ${description}`}
       tabIndex={0}
       onMouseEnter={open}
@@ -92,7 +92,7 @@ function Glossed({ name, description }: { name: string; description: string }) {
         // pointer-events-none so the popover never intercepts a hover/click
         // that should reach the trigger or its siblings.
         className={
-          "pointer-events-none absolute left-0 top-full z-50 mt-2 w-72 normal-case rounded-lg border border-ink-700 bg-ink-900/95 p-3 text-left text-xs font-normal leading-relaxed tracking-normal text-ink-200 shadow-glow backdrop-blur " +
+          "pointer-events-none absolute left-0 top-full z-50 mt-2 w-72 normal-case rounded-lg border border-ink-700 bg-ink-900/95 p-3 text-left text-xs font-normal leading-relaxed tracking-normal text-ink-200 shadow-glow backdrop-blur-sm " +
           (isOpen ? "block" : "hidden")
         }
       >

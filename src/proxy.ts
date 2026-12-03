@@ -1,16 +1,17 @@
-// Runs only on routes that need a Supabase session. Two jobs:
+// Next.js 16 proxy (formerly middleware.ts). It runs on the Node.js
+// runtime, only on routes that need a Supabase session. Two jobs:
 //   1) Keep the user's Supabase session cookie fresh
 //   2) Gate privileged pages to logged-in users (sends others to /login)
 //
 // If the Supabase env vars are missing or malformed, we pass the request
-// through instead of 500'ing MIDDLEWARE_INVOCATION_FAILED. Protected APIs
+// through instead of failing the request. Protected APIs
 // and admin layouts also enforce auth server-side.
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { isProtectedPath } from "@/lib/auth/protected-routes";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const config = getPublicSupabaseEnv();
@@ -34,7 +35,7 @@ export async function middleware(request: NextRequest) {
     // session cookie or enforce the gate; fall back to letting the request
     // through so the public routes still render. Protected pages must
     // enforce auth themselves.
-    console.warn("[middleware] Supabase public env not set — passing through");
+    console.warn("[proxy] Supabase public env not set, passing through");
     return response;
   }
 
@@ -43,7 +44,7 @@ export async function middleware(request: NextRequest) {
     new URL(config.url);
   } catch {
     console.error(
-      "[middleware] SUPABASE_URL is not a valid URL — passing through:",
+      "[proxy] SUPABASE_URL is not a valid URL, passing through:",
       JSON.stringify(config.url),
     );
     return response;
@@ -73,8 +74,8 @@ export async function middleware(request: NextRequest) {
     const { data } = await supabase.auth.getUser();
     user = data.user ?? null;
   } catch (e) {
-    // Network / Supabase outage — we don't want to take the whole site down.
-    console.error("[middleware] supabase auth failed — passing through:", e);
+    // Network or Supabase outage: we don't want to take the whole site down.
+    console.error("[proxy] supabase auth failed, passing through:", e);
     return response;
   }
 
@@ -91,7 +92,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
   // Public catalog traffic never needs a server-side auth refresh. Keeping
   // the matcher explicit prevents one crawler request from becoming both a
-  // middleware invocation and a page/function invocation.
+  // proxy invocation and a page/function invocation.
   matcher: [
     "/upload/:path*",
     "/listings/:path*",

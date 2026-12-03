@@ -1,6 +1,6 @@
 // /admin/analytics — admin-only growth, usage, retention, and error analytics.
 // Admin gating + cookie/session refresh happens in:
-//   1) src/middleware.ts (logged-in check)
+//   1) src/proxy.ts (logged-in check)
 //   2) src/app/admin/layout.tsx (admin role check via profiles.role)
 //
 // This page is a thin server-component shell that renders the client

@@ -86,7 +86,7 @@ export default async function ListingsPage({ searchParams }: { searchParams?: Pr
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const inputCls =
-    "w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-ink-100 focus:border-claude focus:outline-none";
+    "w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-ink-100 focus:border-claude focus:outline-hidden";
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">

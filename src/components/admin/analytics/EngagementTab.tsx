@@ -46,7 +46,7 @@ export default function EngagementTab({
             and calling it from the click handlers you care about. Page views
             are already captured automatically by the root layout.
           </p>
-          <pre className="mt-3 rounded-md border border-ink-700 bg-ink-850 p-3 text-xs text-ink-200">
+          <pre className="rounded-md border border-ink-700 bg-ink-850 p-3 text-xs text-ink-200">
 {`import { trackEvent } from "@/lib/telemetry";
 
 trackEvent("upload_started", { filename });

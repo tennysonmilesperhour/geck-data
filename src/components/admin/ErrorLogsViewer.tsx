@@ -6,7 +6,7 @@
 // Layout matches the source app: KPI strip at top, filter/search row,
 // list with level badges, click-to-expand detail dialog with mark-resolved
 // + delete actions.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Panel, StatusPill } from "@/components/ui/Panel";
 import KpiCard from "@/components/ui/KpiCard";
@@ -38,6 +38,26 @@ const PERIODS: PeriodKey[] = ["24h", "7d", "30d", "all"];
 
 type LevelFilter = "all" | "error" | "warning" | "info";
 
+// One page of rows for the chosen period. Errors come back as a message so
+// the viewer can show them without throwing.
+async function loadRows(period: PeriodKey): Promise<{ rows: ErrorRow[]; error: string | null }> {
+  const supabase = createClient();
+  let q = supabase
+    .from("error_logs")
+    .select(
+      "id, level, message, stack, url, user_email, user_agent, source, context, resolved, resolved_date, created_date",
+    )
+    .order("created_date", { ascending: false })
+    .limit(500);
+  const cutoff = PERIOD_MAP[period];
+  if (cutoff != null) {
+    q = q.gte("created_date", new Date(Date.now() - cutoff).toISOString());
+  }
+  const { data, error } = await q;
+  if (error) return { rows: [], error: error.message };
+  return { rows: (data ?? []) as ErrorRow[], error: null };
+}
+
 export default function ErrorLogsViewer() {
   const [rows, setRows] = useState<ErrorRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,34 +68,34 @@ export default function ErrorLogsViewer() {
   const [selected, setSelected] = useState<ErrorRow | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const fetchRows = useCallback(async () => {
-    setLoading(true);
-    setErr(null);
-    const supabase = createClient();
-    let q = supabase
-      .from("error_logs")
-      .select(
-        "id, level, message, stack, url, user_email, user_agent, source, context, resolved, resolved_date, created_date",
-      )
-      .order("created_date", { ascending: false })
-      .limit(500);
-    const cutoff = PERIOD_MAP[period];
-    if (cutoff != null) {
-      q = q.gte("created_date", new Date(Date.now() - cutoff).toISOString());
-    }
-    const { data, error } = await q;
-    if (error) {
-      setErr(error.message);
-      setRows([]);
-    } else {
-      setRows((data ?? []) as ErrorRow[]);
-    }
-    setLoading(false);
-  }, [period]);
+  // Bumped by the Refresh button to load the same period again.
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
-    void fetchRows();
-  }, [fetchRows]);
+    let active = true;
+    void loadRows(period).then((result) => {
+      if (!active) return;
+      setErr(result.error);
+      setRows(result.rows);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [period, reloads]);
+
+  function changePeriod(next: PeriodKey) {
+    if (next === period) return;
+    setLoading(true);
+    setErr(null);
+    setPeriod(next);
+  }
+
+  function refresh() {
+    setLoading(true);
+    setErr(null);
+    setReloads((n) => n + 1);
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -158,7 +178,7 @@ export default function ErrorLogsViewer() {
                 <button
                   key={p}
                   type="button"
-                  onClick={() => setPeriod(p)}
+                  onClick={() => changePeriod(p)}
                   className={`px-2 py-1 ${
                     p === period ? "bg-ink-700 text-ink-50" : "text-ink-300 hover:bg-ink-800"
                   }`}
@@ -195,7 +215,7 @@ export default function ErrorLogsViewer() {
             />
             <button
               type="button"
-              onClick={() => void fetchRows()}
+              onClick={refresh}
               disabled={loading}
               className="rounded-md border border-ink-700 bg-ink-850 px-2 py-1 text-xs text-ink-200 hover:border-ink-600 disabled:opacity-50"
             >
@@ -307,7 +327,7 @@ function ErrorDetailDialog({
                 {fmtRelative(row.created_date)}
               </span>
             </div>
-            <p className="mt-2 break-words text-sm text-ink-100">{row.message}</p>
+            <p className="mt-2 wrap-break-word text-sm text-ink-100">{row.message}</p>
           </div>
           <button
             type="button"
@@ -379,7 +399,7 @@ function Field({
       <h3 className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-ink-400">
         {label}
       </h3>
-      <p className={`break-words text-ink-200 ${mono ? "font-mono text-[11px]" : ""}`}>
+      <p className={`wrap-break-word text-ink-200 ${mono ? "font-mono text-[11px]" : ""}`}>
         {value}
       </p>
     </section>

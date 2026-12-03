@@ -174,7 +174,7 @@ export default async function TrendsPage({ searchParams }: { searchParams: Promi
 
           <Section title="Every tracked week">
             <div className="overflow-x-auto rounded-xl border border-ink-700">
-              <table className="plain w-full min-w-[40rem] text-left text-sm">
+              <table className="plain w-full min-w-160 text-left text-sm">
                 <thead className="bg-ink-850 text-ink-400">
                   <tr>
                     <th className="px-3 py-2 font-medium">Week of</th>
@@ -304,7 +304,7 @@ function PastYear({ months, name }: { months: MonthRow[]; name: string }) {
           <MonthlyChart rows={months} kind="posted" />
         </Card>
         <div className="overflow-x-auto rounded-xl border border-ink-700">
-          <table className="plain w-full min-w-[40rem] text-left text-sm">
+          <table className="plain w-full min-w-160 text-left text-sm">
             <thead className="bg-ink-850 text-ink-400">
               <tr>
                 <th className="px-3 py-2 font-medium">Posted in</th>
@@ -422,7 +422,7 @@ function CompareMorphs({
           </Card>
           {moves.length ? (
             <div className="overflow-x-auto rounded-xl border border-ink-700">
-              <table className="plain w-full min-w-[32rem] text-left text-sm">
+              <table className="plain w-full min-w-lg text-left text-sm">
                 <thead className="bg-ink-850 text-ink-400">
                   <tr>
                     <th className="px-3 py-2 font-medium">Morph</th>
