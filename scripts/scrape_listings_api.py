@@ -1664,8 +1664,12 @@ def detail_to_listing_row(
         "last_seen_at": now_iso,
         "last_updated_at": now_iso,
         "is_active": True,
+        # Explicit null so a live recrawl clears a leftover sold_at from
+        # mark_unseen_listings_inactive. Omitting the key would leave the
+        # old stamp in place (upsert only overwrites supplied columns).
+        "sold_at": None,
     }
-    return {k: v for k, v in row.items() if v is not None}
+    return {k: v for k, v in row.items() if v is not None or k == "sold_at"}
 
 
 def write_image_and_gallery_rows(
