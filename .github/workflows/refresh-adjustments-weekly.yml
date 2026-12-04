@@ -6,9 +6,16 @@ name: Weekly Adjustment Factors Refresh
 # sample size, so running this on thin data is safe; it only overwrites
 # factors it has enough evidence for. This was specced as a follow-up
 # cron in docs/geck-inspect-integration.md and never wired until now.
+#
+# Schedule switched off on 4 December 2026 (step 6 of Geck Inspect's
+# docs/planning/geck-intellect-merge-2026-12.md). The endpoint lived on
+# geck-data.vercel.app, which is paused, so every run failed. The job
+# also had nothing left to do: its only input is "sold" status events,
+# and the last of those (92, from the details scraper) are from 11 to 14
+# May 2026, outside the 180-day window since about 10 November. Nothing
+# in Geck Inspect reads price_adjustment_factors. The manual trigger stays
+# for the day the site or a replacement comes back.
 on:
-  schedule:
-    - cron: '0 13 * * 1'   # Mondays 13:00 UTC, after the weekly scrapes
   workflow_dispatch:
 
 jobs:
