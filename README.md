@@ -8,7 +8,7 @@ that fill it. It is the market side of Geck Inspect and reads and writes the
 Read paths show crested gecko data only. Other species the scrapers or the
 extension pick up are kept, tagged with a `species`, and archived.
 
-> **Stack:** Next.js 15 (App Router) · React 18 · TypeScript · Tailwind 3 ·
+> **Stack:** Next.js 16 (App Router) · React 19 · TypeScript 7 · Tailwind 4 ·
 > D3 · Supabase (Auth, Postgres, Storage) · Python 3.11 scrapers on GitHub
 > Actions · deployed on Vercel.
 

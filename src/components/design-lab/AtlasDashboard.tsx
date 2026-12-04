@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
 import type { AtlasListing, AtlasMorph, AtlasSnapshot } from "./atlas-types";
 import {
@@ -509,54 +509,80 @@ function ListingCard({ listing }: { listing: AtlasListing }) {
   );
 }
 
-export default function AtlasDashboard({
-  snapshot = DESIGN_LAB_SNAPSHOT,
-  production = false,
-  compact = false,
-}: {
+// Reads the saved comparison from localStorage, keeping only values that are
+// still valid for this snapshot. A malformed preference is ignored.
+function readSavedPreferences(morphs: readonly AtlasMorph[]): Partial<SavedState> | null {
+  const available = new Set(morphs.map((morph) => morph.name));
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<SavedState> | null;
+    if (!saved) return null;
+    const names = Array.isArray(saved.selectedNames) ? saved.selectedNames.filter((name): name is string => typeof name === "string" && available.has(name)).slice(0, MAX_MORPHS) : [];
+    return {
+      selectedNames: names.length ? names : undefined,
+      audienceMode: isAudienceMode(saved.audienceMode) ? saved.audienceMode : undefined,
+      activeView: isComparisonView(saved.activeView) ? saved.activeView : undefined,
+      orbitMode: isOrbitMode(saved.orbitMode) ? saved.orbitMode : undefined,
+      scope: isScope(saved.scope) ? saved.scope : undefined,
+      maturity: typeof saved.maturity === "string" && MATURITY_OPTIONS.includes(saved.maturity) ? saved.maturity : undefined,
+      sex: typeof saved.sex === "string" && SEX_OPTIONS.includes(saved.sex) ? saved.sex : undefined,
+    };
+  } catch {
+    // A malformed local preference should never block the live comparison.
+    return null;
+  }
+}
+
+const subscribeToNothing = () => () => {};
+
+type AtlasDashboardProps = {
   snapshot?: AtlasSnapshot;
   production?: boolean;
   compact?: boolean;
-}) {
+};
+
+// The server render (and the hydration pass) uses the defaults. Once the
+// page is hydrated, the view mounts again with the visitor's saved
+// comparison, and only from then on are changes written back.
+export default function AtlasDashboard(props: AtlasDashboardProps) {
+  const snapshot = props.snapshot ?? DESIGN_LAB_SNAPSHOT;
+  const hydrated = useSyncExternalStore(subscribeToNothing, () => true, () => false);
+  const saved = useMemo(() => (hydrated ? readSavedPreferences(snapshot.morphs) : null), [hydrated, snapshot.morphs]);
+  return (
+    <AtlasDashboardView
+      key={hydrated ? "restored" : "default"}
+      {...props}
+      snapshot={snapshot}
+      saved={saved}
+      persist={hydrated}
+    />
+  );
+}
+
+function AtlasDashboardView({
+  snapshot = DESIGN_LAB_SNAPSHOT,
+  production = false,
+  compact = false,
+  saved,
+  persist,
+}: AtlasDashboardProps & { saved: Partial<SavedState> | null; persist: boolean }) {
   const defaultNames = useMemo(() => initialMorphs(snapshot), [snapshot]);
-  const [selectedNames, setSelectedNames] = useState<string[]>(defaultNames);
-  const [focusedName, setFocusedName] = useState(defaultNames[0] ?? "");
-  const [audienceMode, setAudienceMode] = useState<AudienceMode>("buyer");
-  const [activeView, setActiveView] = useState<ComparisonView>("price");
-  const [orbitMode, setOrbitMode] = useState<OrbitMode>("relationship");
-  const [scope, setScope] = useState<ComparisonScope>("contains");
-  const [maturity, setMaturity] = useState("All");
-  const [sex, setSex] = useState("All");
+  const [selectedNames, setSelectedNames] = useState<string[]>(saved?.selectedNames ?? defaultNames);
+  const [focusedName, setFocusedName] = useState((saved?.selectedNames ?? defaultNames)[0] ?? "");
+  const [audienceMode, setAudienceMode] = useState<AudienceMode>(saved?.audienceMode ?? "buyer");
+  const [activeView, setActiveView] = useState<ComparisonView>(saved?.activeView ?? "price");
+  const [orbitMode, setOrbitMode] = useState<OrbitMode>(saved?.orbitMode ?? "relationship");
+  const [scope, setScope] = useState<ComparisonScope>(saved?.scope ?? "contains");
+  const [maturity, setMaturity] = useState(saved?.maturity ?? "All");
+  const [sex, setSex] = useState(saved?.sex ?? "All");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [listingSort, setListingSort] = useState<ListingSort>("comparable");
-  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const observationDates = useMemo(() => snapshot.dailyObservations.map((day) => day.date), [snapshot.dailyObservations]);
 
   useEffect(() => {
-    const available = new Set(snapshot.morphs.map((morph) => morph.name));
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<SavedState> | null;
-      if (saved) {
-        const names = Array.isArray(saved.selectedNames) ? saved.selectedNames.filter((name): name is string => typeof name === "string" && available.has(name)).slice(0, MAX_MORPHS) : [];
-        if (names.length) { setSelectedNames(names); setFocusedName(names[0]!); }
-        if (isAudienceMode(saved.audienceMode)) setAudienceMode(saved.audienceMode);
-        if (isComparisonView(saved.activeView)) setActiveView(saved.activeView);
-        if (isOrbitMode(saved.orbitMode)) setOrbitMode(saved.orbitMode);
-        if (isScope(saved.scope)) setScope(saved.scope);
-        if (typeof saved.maturity === "string" && MATURITY_OPTIONS.includes(saved.maturity)) setMaturity(saved.maturity);
-        if (typeof saved.sex === "string" && SEX_OPTIONS.includes(saved.sex)) setSex(saved.sex);
-      }
-    } catch {
-      // A malformed local preference should never block the live comparison.
-    }
-    setPreferencesLoaded(true);
-  }, [snapshot.morphs]);
-
-  useEffect(() => {
-    if (!preferencesLoaded) return;
+    if (!persist) return;
     const value: SavedState = { selectedNames, audienceMode, activeView, orbitMode, scope, maturity, sex };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-  }, [selectedNames, audienceMode, activeView, orbitMode, scope, maturity, sex, preferencesLoaded]);
+  }, [selectedNames, audienceMode, activeView, orbitMode, scope, maturity, sex, persist]);
 
   const filters = useMemo(() => ({ scope, maturity, sex }), [scope, maturity, sex]);
   const allMorphResult = useMemo(() => buildMorphComparison(

@@ -160,7 +160,7 @@ export default async function MorphIdTrainingPage() {
                 <li key={t.key} className="relative overflow-hidden rounded px-2 py-1.5">
                   <div
                     aria-hidden
-                    className="absolute inset-y-0 left-0 bg-emerald-500/[0.08]"
+                    className="absolute inset-y-0 left-0 bg-emerald-500/8"
                     style={{ width: `${(t.image_count / maxTraitImages) * 100}%` }}
                   />
                   <div className="relative flex items-center justify-between gap-3">

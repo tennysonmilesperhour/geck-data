@@ -75,7 +75,7 @@ function QuotaRow({ row }: { row: RuntimeConfigRow }) {
             setState("idle");
             setMessage("");
           }}
-          className="w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-sm text-ink-50 focus:border-ink-500 focus:outline-none"
+          className="w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-sm text-ink-50 focus:border-ink-500 focus:outline-hidden"
           inputMode={row.value_kind === "integer" ? "numeric" : undefined}
         />
         <button

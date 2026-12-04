@@ -18,7 +18,7 @@
 // Scaling note: this mirrors the source app's Promise.all strategy. Good
 // enough up to a few thousand active users; move to SQL views or RPCs once
 // user_events grows past ~500k rows.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { SectionHeader, StatusPill } from "@/components/ui/Panel";
 import ErrorLogsViewer from "@/components/admin/ErrorLogsViewer";
@@ -44,6 +44,116 @@ type TabKey = (typeof TABS)[number];
 
 const MAX_PERIOD = 365;
 
+// Loads every table the dashboard reads in one batch. A table that fails to
+// load comes back empty, and `bad()` records a note that is returned as
+// `error` so the header can say the data is partial.
+async function loadBundle(period: Period): Promise<{ bundle: DataBundle; error: string | null }> {
+  const supabase = createClient();
+  // Pull user_events across 2× the longest period so prior-period + retention
+  // math works without a second round trip, capped at 20k rows.
+  const eventWindowMs = 2 * MAX_PERIOD * DAY_MS;
+  const sinceIso = new Date(Date.now() - eventWindowMs).toISOString();
+
+  const [
+    profilesRes,
+    listingsRes,
+    dropsRes,
+    soldRes,
+    crossRes,
+    showsRes,
+    imagesRes,
+    alertsRes,
+    eventsRes,
+  ] = await Promise.all([
+    supabase.from("profiles").select("id, email, role, created_at").limit(20000).then(ok, bad("profiles")),
+    supabase
+      .from("market_listings")
+      .select("first_seen_at")
+      .gte("first_seen_at", sinceIso)
+      .limit(20000)
+      .then(ok, bad("market_listings")),
+    supabase
+      .from("price_drops")
+      .select("observed_at")
+      .gte("observed_at", sinceIso)
+      .limit(20000)
+      .then(ok, bad("price_drops")),
+    supabase
+      .from("listing_status_events")
+      .select("observed_at")
+      .eq("status", "sold")
+      .gte("observed_at", sinceIso)
+      .limit(20000)
+      .then(ok, bad("listing_status_events")),
+    supabase
+      .from("cross_platform_listings")
+      .select("last_seen_at")
+      .gte("last_seen_at", sinceIso)
+      .limit(20000)
+      .then(ok, bad("cross_platform_listings")),
+    supabase
+      .from("show_mentions")
+      .select("observed_at")
+      .gte("observed_at", sinceIso)
+      .limit(20000)
+      .then(ok, bad("show_mentions")),
+    supabase
+      .from("listing_images")
+      .select("uploaded_at, uploaded_by")
+      .gte("uploaded_at", sinceIso)
+      .limit(20000)
+      .then(ok, bad("listing_images")),
+    supabase
+      .from("alerts")
+      .select("created_at, owner_id")
+      .gte("created_at", sinceIso)
+      .limit(20000)
+      .then(ok, bad("alerts")),
+    supabase
+      .from("user_events")
+      .select("id, event_name, user_email, page, session_id, source, properties, created_date")
+      .gte("created_date", sinceIso)
+      .order("created_date", { ascending: false })
+      .limit(20000)
+      .then(ok, bad("user_events")),
+  ]);
+
+  const bundle: DataBundle = {
+    period,
+    fetchedAt: new Date().toISOString(),
+    profiles: (profilesRes as Profile[]).map((p) => ({
+      ...p,
+      role: (p.role as "user" | "admin") ?? "user",
+    })),
+    newListings: (listingsRes as Array<{ first_seen_at: string | null }>).map((r) => ({
+      t: r.first_seen_at ?? "",
+    })),
+    priceDrops: (dropsRes as Array<{ observed_at: string | null }>).map((r) => ({
+      t: r.observed_at ?? "",
+    })),
+    sold: (soldRes as Array<{ observed_at: string | null }>).map((r) => ({
+      t: r.observed_at ?? "",
+    })),
+    crossPlatform: (crossRes as Array<{ last_seen_at: string | null }>).map((r) => ({
+      t: r.last_seen_at ?? "",
+    })),
+    showMentions: (showsRes as Array<{ observed_at: string | null }>).map((r) => ({
+      t: r.observed_at ?? "",
+    })),
+    listingImages: (imagesRes as Array<{ uploaded_at: string | null; uploaded_by: string | null }>).map(
+      (r) => ({ t: r.uploaded_at ?? "", uploaded_by: r.uploaded_by }),
+    ),
+    alerts: (alertsRes as Array<{ created_at: string | null; owner_id: string | null }>).map((r) => ({
+      t: r.created_at ?? "",
+      owner_id: r.owner_id,
+    })),
+    events: eventsRes as UserEvent[],
+  };
+
+  const error = (window as unknown as { __geckAnalyticsError?: string }).__geckAnalyticsError ?? null;
+  return { bundle, error };
+}
+
 export default function AnalyticsDashboard() {
   const [period, setPeriod] = useState<Period>(30);
   const [tab, setTab] = useState<TabKey>("growth");
@@ -51,127 +161,29 @@ export default function AnalyticsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchAll = useCallback(async () => {
+  // The period the last load used, bumped by the Refresh button. Changing the
+  // period selector does not refetch: aggregation is client-side from a
+  // single 2x MAX_PERIOD window.
+  const [loadRequest, setLoadRequest] = useState({ period, count: 0 });
+
+  useEffect(() => {
+    let active = true;
+    void loadBundle(loadRequest.period).then(({ bundle, error }) => {
+      if (!active) return;
+      setData(bundle);
+      setError(error);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadRequest]);
+
+  function refresh() {
     setLoading(true);
     setError(null);
-    const supabase = createClient();
-    // Pull user_events across 2× the longest period so prior-period + retention
-    // math works without a second round trip, capped at 20k rows.
-    const eventWindowMs = 2 * MAX_PERIOD * DAY_MS;
-    const sinceIso = new Date(Date.now() - eventWindowMs).toISOString();
-
-    const [
-      profilesRes,
-      listingsRes,
-      dropsRes,
-      soldRes,
-      crossRes,
-      showsRes,
-      imagesRes,
-      alertsRes,
-      eventsRes,
-    ] = await Promise.all([
-      supabase.from("profiles").select("id, email, role, created_at").limit(20000).then(ok, bad("profiles")),
-      supabase
-        .from("market_listings")
-        .select("first_seen_at")
-        .gte("first_seen_at", sinceIso)
-        .limit(20000)
-        .then(ok, bad("market_listings")),
-      supabase
-        .from("price_drops")
-        .select("observed_at")
-        .gte("observed_at", sinceIso)
-        .limit(20000)
-        .then(ok, bad("price_drops")),
-      supabase
-        .from("listing_status_events")
-        .select("observed_at")
-        .eq("status", "sold")
-        .gte("observed_at", sinceIso)
-        .limit(20000)
-        .then(ok, bad("listing_status_events")),
-      supabase
-        .from("cross_platform_listings")
-        .select("last_seen_at")
-        .gte("last_seen_at", sinceIso)
-        .limit(20000)
-        .then(ok, bad("cross_platform_listings")),
-      supabase
-        .from("show_mentions")
-        .select("observed_at")
-        .gte("observed_at", sinceIso)
-        .limit(20000)
-        .then(ok, bad("show_mentions")),
-      supabase
-        .from("listing_images")
-        .select("uploaded_at, uploaded_by")
-        .gte("uploaded_at", sinceIso)
-        .limit(20000)
-        .then(ok, bad("listing_images")),
-      supabase
-        .from("alerts")
-        .select("created_at, owner_id")
-        .gte("created_at", sinceIso)
-        .limit(20000)
-        .then(ok, bad("alerts")),
-      supabase
-        .from("user_events")
-        .select("id, event_name, user_email, page, session_id, source, properties, created_date")
-        .gte("created_date", sinceIso)
-        .order("created_date", { ascending: false })
-        .limit(20000)
-        .then(ok, bad("user_events")),
-    ]);
-
-    const bundle: DataBundle = {
-      period,
-      fetchedAt: new Date().toISOString(),
-      profiles: (profilesRes as Profile[]).map((p) => ({
-        ...p,
-        role: (p.role as "user" | "admin") ?? "user",
-      })),
-      newListings: (listingsRes as Array<{ first_seen_at: string | null }>).map((r) => ({
-        t: r.first_seen_at ?? "",
-      })),
-      priceDrops: (dropsRes as Array<{ observed_at: string | null }>).map((r) => ({
-        t: r.observed_at ?? "",
-      })),
-      sold: (soldRes as Array<{ observed_at: string | null }>).map((r) => ({
-        t: r.observed_at ?? "",
-      })),
-      crossPlatform: (crossRes as Array<{ last_seen_at: string | null }>).map((r) => ({
-        t: r.last_seen_at ?? "",
-      })),
-      showMentions: (showsRes as Array<{ observed_at: string | null }>).map((r) => ({
-        t: r.observed_at ?? "",
-      })),
-      listingImages: (imagesRes as Array<{ uploaded_at: string | null; uploaded_by: string | null }>).map(
-        (r) => ({ t: r.uploaded_at ?? "", uploaded_by: r.uploaded_by }),
-      ),
-      alerts: (alertsRes as Array<{ created_at: string | null; owner_id: string | null }>).map((r) => ({
-        t: r.created_at ?? "",
-        owner_id: r.owner_id,
-      })),
-      events: eventsRes as UserEvent[],
-    };
-
-    setData(bundle);
-    setLoading(false);
-  }, [period]);
-
-  useEffect(() => {
-    void fetchAll();
-    // We intentionally don't re-fetch on period change — aggregation is
-    // client-side from a single 2×MAX_PERIOD window.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Scan for any partial errors surfaced by `bad()`.
-  useEffect(() => {
-    const err = (window as unknown as { __geckAnalyticsError?: string }).__geckAnalyticsError;
-    if (err) setError(err);
-  }, [data]);
+    setLoadRequest((request) => ({ period, count: request.count + 1 }));
+  }
 
   const totalUsers = data?.profiles.length ?? 0;
   const oldestAccountDays = useMemo(() => {
@@ -181,7 +193,7 @@ export default function AnalyticsDashboard() {
       .filter((t) => Number.isFinite(t))
       .sort((a, b) => a - b)[0];
     if (!oldest) return null;
-    return Math.floor((Date.now() - oldest) / DAY_MS);
+    return Math.floor((Date.parse(data.fetchedAt) - oldest) / DAY_MS);
   }, [data]);
 
   return (
@@ -203,7 +215,7 @@ export default function AnalyticsDashboard() {
             <PeriodSelector value={period} onChange={setPeriod} />
             <button
               type="button"
-              onClick={() => void fetchAll()}
+              onClick={refresh}
               disabled={loading}
               className="rounded-md border border-ink-700 bg-ink-850 px-3 py-1.5 text-xs text-ink-200 hover:border-ink-600 hover:text-ink-50 disabled:opacity-50"
             >

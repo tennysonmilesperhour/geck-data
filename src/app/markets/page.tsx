@@ -40,7 +40,7 @@ function OppTable({
   if (!rows.length) return <p className="text-sm text-ink-400">No morph clears the bar right now.</p>;
   return (
     <div className="overflow-x-auto rounded-xl border border-ink-700">
-      <table className="plain w-full min-w-[36rem] text-left text-sm">
+      <table className="plain w-full min-w-xl text-left text-sm">
         <thead className="bg-ink-850 text-ink-400">
           <tr>
             <th className="px-3 py-2 font-medium">Morph</th>
@@ -251,7 +251,7 @@ export default async function MarketsPage() {
         note={`Middle asking price in US dollars. "Few" means under ${MIN_N} listings. Blue is cheaper than the US, amber is pricier.`}
       >
         <div className="overflow-x-auto rounded-xl border border-ink-700">
-          <table className="plain w-full min-w-[50rem] text-left text-sm">
+          <table className="plain w-full min-w-200 text-left text-sm">
             <thead className="bg-ink-850 text-ink-400">
               <tr>
                 <th className="px-3 py-2 font-medium">Morph</th>

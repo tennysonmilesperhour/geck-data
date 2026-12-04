@@ -45,14 +45,19 @@ export function SectionHeader({
   title,
   description,
   right,
+  margin = "mb-6",
 }: {
   eyebrow?: string;
   title: ReactNode;
   description?: ReactNode;
   right?: ReactNode;
+  /** Bottom margin. Inside a space-y-* stack, pass that stack's own gap
+   *  (space-y-8 means "mb-8"): Tailwind 4 puts the stack gap on this
+   *  element's bottom margin, and its own margin would replace it. */
+  margin?: string;
 }) {
   return (
-    <div className="mb-6 grid grid-cols-1 items-end gap-4 border-b border-ink-700/80 pb-5 md:grid-cols-[minmax(0,1fr)_auto]">
+    <div className={`${margin} grid grid-cols-1 items-end gap-4 border-b border-ink-700/80 pb-5 md:grid-cols-[minmax(0,1fr)_auto]`}>
       <div>
         {eyebrow ? (
           <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-clay-300">

@@ -157,7 +157,7 @@ function Tip({
 }) {
   return (
     <div
-      className="pointer-events-none absolute top-2 z-10 min-w-[11rem] rounded-lg border border-ink-700 bg-ink-900/95 px-3 py-2 text-xs shadow-lg"
+      className="pointer-events-none absolute top-2 z-10 min-w-44 rounded-lg border border-ink-700 bg-ink-900/95 px-3 py-2 text-xs shadow-lg"
       style={{
         left: `${(left / W) * 100}%`,
         transform: flip ? "translateX(calc(-100% - 12px))" : "translateX(12px)",

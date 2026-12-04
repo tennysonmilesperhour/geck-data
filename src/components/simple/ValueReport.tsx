@@ -392,7 +392,7 @@ function MorphRow({ m, state }: { m: Morph; state: ReportState }) {
       >
         <span
           aria-hidden="true"
-          className={`flex h-3.5 w-3.5 items-center justify-center rounded-[2px] border ${
+          className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
             on ? "border-claude bg-claude" : "border-ink-600"
           }`}
         >

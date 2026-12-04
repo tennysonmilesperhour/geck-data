@@ -1,6 +1,144 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+/* Tailwind 4 theme. Every color is a CSS variable defined below: dark on
+   :root, light under [data-theme="light"]. `inline` writes rgb(var(--x))
+   straight into each utility (as Tailwind 3 did), so a theme swap and
+   opacity modifiers like bg-ink-900/40 keep working. */
+@theme inline {
+  /* Tight corners everywhere: 4px on panels and cards, 3px on controls,
+     2px on tags. Anything round (rounded-full) is reserved for things that
+     really are round, like a person's avatar. */
+  --radius-sm: 2px;
+  --radius: 3px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 6px;
+
+  /* Linear-style palette in two themes. Token names are unchanged from
+     earlier themes, so every class switches without edits. */
+  --color-ink-50: rgb(var(--ink-50));
+  --color-ink-100: rgb(var(--ink-100));
+  --color-ink-200: rgb(var(--ink-200));
+  --color-ink-300: rgb(var(--ink-300));
+  --color-ink-400: rgb(var(--ink-400));
+  --color-ink-500: rgb(var(--ink-500));
+  --color-ink-600: rgb(var(--ink-600));
+  --color-ink-650: rgb(var(--ink-650));
+  --color-ink-700: rgb(var(--ink-700));
+  --color-ink-750: rgb(var(--ink-750));
+  --color-ink-800: rgb(var(--ink-800));
+  --color-ink-850: rgb(var(--ink-850));
+  --color-ink-900: rgb(var(--ink-900));
+  --color-ink-950: rgb(var(--ink-950));
+
+  /* /market scope. Same ladder with one deeper step. */
+  --color-forest-50: rgb(var(--ink-50));
+  --color-forest-100: rgb(var(--ink-100));
+  --color-forest-200: rgb(var(--ink-200));
+  --color-forest-300: rgb(var(--ink-300));
+  --color-forest-400: rgb(var(--ink-400));
+  --color-forest-500: rgb(var(--ink-500));
+  --color-forest-600: rgb(var(--ink-600));
+  --color-forest-650: rgb(var(--ink-650));
+  --color-forest-700: rgb(var(--ink-700));
+  --color-forest-750: rgb(var(--ink-750));
+  --color-forest-800: rgb(var(--ink-800));
+  --color-forest-850: rgb(var(--ink-850));
+  --color-forest-900: rgb(var(--ink-900));
+  --color-forest-950: rgb(var(--ink-950));
+  --color-forest-975: rgb(var(--ink-975));
+
+  /* The one accent: primary buttons, the selected state, focus rings,
+     link text. */
+  --color-claude: rgb(var(--claude));
+  --color-claude-soft: rgb(var(--claude-soft));
+  --color-claude-glow: rgb(var(--claude-glow));
+
+  /* Secondary tint scale. */
+  --color-clay-50: rgb(var(--clay-50));
+  --color-clay-100: rgb(var(--clay-100));
+  --color-clay-200: rgb(var(--clay-200));
+  --color-clay-300: rgb(var(--clay-300));
+  --color-clay-400: rgb(var(--clay-400));
+  --color-clay-500: rgb(var(--clay-500));
+  --color-clay-600: rgb(var(--clay-600));
+  --color-clay-700: rgb(var(--clay-700));
+  --color-clay-800: rgb(var(--clay-800));
+  --color-clay-900: rgb(var(--clay-900));
+  --color-parchment-50: rgb(var(--clay-50));
+  --color-parchment-100: rgb(var(--clay-100));
+  --color-parchment-200: rgb(var(--clay-200));
+  --color-parchment-300: rgb(var(--clay-300));
+  --color-parchment-400: rgb(var(--clay-400));
+
+  /* Status. */
+  --color-ready: rgb(var(--ready));
+  --color-busy: rgb(var(--busy));
+  --color-info: rgb(var(--info));
+  --color-danger: rgb(var(--danger));
+
+  /* Legacy gecko tokens, still referenced by a few components. */
+  --color-gecko: rgb(var(--claude-glow));
+  --color-gecko-light: rgb(var(--clay-300));
+  --color-gecko-dark: rgb(var(--claude));
+  --color-gecko-accent: rgb(var(--busy));
+
+  /* --font-sans and --font-mono are set on <html> by next/font in
+     src/app/layout.tsx. Each stack falls back to system fonts. Headings use
+     the same sans face as body text. */
+  --font-display: var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-sans), ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+
+  /* Tailwind 3 line heights. Tailwind 4 uses unitless ratios, which an
+     arbitrary size like text-[11px] inherits and shrinks under; fixed
+     values keep small text where it was. */
+  --text-xs--line-height: 1rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+
+  /* Linear lifts panels with a hairline and a faint top edge instead of
+     drop shadows. The edge value changes per theme (see :root below). */
+  --shadow-edge: var(--shadow-edge);
+  --shadow-panel: 0 0 0 1px rgb(var(--ink-700)), var(--shadow-edge);
+  --shadow-glow: 0 0 0 1px rgba(94,106,210,0.45), 0 8px 30px -12px rgba(94,106,210,0.35);
+  --shadow-forest-panel: 0 0 0 1px rgb(var(--ink-700)), var(--shadow-lift);
+  --shadow-forest-glow: 0 0 0 1px rgba(94,106,210,0.45), 0 8px 30px -12px rgba(94,106,210,0.35);
+}
+
+/* Tailwind 3 defaults that Tailwind 4 changed: border color (now
+   currentColor), placeholder color (now half-opacity text), the button
+   cursor (now the arrow) and table cell padding (now 0). The values are
+   Tailwind 3's gray-200 and gray-400, so nothing moves. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: #e5e7eb;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: #9ca3af;
+  }
+  /* Tailwind 3 left the browser's 1px table cell padding in place. */
+  th,
+  td {
+    padding: 1px;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 
 /* Theme tokens. Dark is the default; [data-theme="light"] swaps every
    value. A small script in layout.tsx sets data-theme before first paint
@@ -122,32 +260,41 @@
   --page-glow: rgba(94,106,210,0.06);
 }
 
-html, body {
+/* The page ground stays unlayered, and names the body's class, on purpose:
+   Next's built-in 404 page ships an unlayered body { background: #fff }
+   that beats every layered utility in Tailwind 4. The body's own utilities
+   (bg-ink-950 text-ink-100) set the same colors. */
+html, body.geck-app {
   background: rgb(var(--bg));
   color: rgb(var(--fg));
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
 }
 
-body {
-  font-size: 15px;
-  line-height: 1.5;
-  font-feature-settings: "cv11", "ss03";
-}
+/* Element defaults sit in the base layer so utilities still win over them,
+   as they did in Tailwind 3. Unlayered CSS beats every utility in
+   Tailwind 4. */
+@layer base {
+  body {
+    font-size: 15px;
+    line-height: 1.5;
+    font-feature-settings: "cv11", "ss03";
+  }
 
-h1, h2, h3, h4 {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: -0.025em;
-}
+  h1, h2, h3, h4 {
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.025em;
+  }
 
-::selection {
-  background: rgba(94, 106, 210, 0.35);
-  color: rgb(var(--fg));
-}
+  ::selection {
+    background: rgba(94, 106, 210, 0.35);
+    color: rgb(var(--fg));
+  }
 
-:focus-visible {
-  outline: 2px solid rgb(var(--accent-glow));
-  outline-offset: 3px;
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent-glow));
+    outline-offset: 3px;
+  }
 }
 
 /* A single faint lavender glow at the top of the page. */

@@ -132,7 +132,7 @@ export default function MarketTemperatureCard() {
           </div>
         ) : (
           !loading && (
-            <div className="mt-1 max-w-[30rem] text-[11px] leading-relaxed text-forest-400">
+            <div className="mt-1 max-w-120 text-[11px] leading-relaxed text-forest-400">
               {why}
             </div>
           )

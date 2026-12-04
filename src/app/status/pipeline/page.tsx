@@ -260,6 +260,7 @@ export default async function StatusPage() {
       </section>
 
       <SectionHeader
+        margin="mb-8"
         eyebrow="Scheduled scrapers"
         title="Are the GitHub Actions delivering rows?"
         description="One row per scrape type. A scraper is down when it has gone past its freshness threshold without a run that actually delivered data (failed and zero-row runs do not count)."
@@ -330,6 +331,7 @@ export default async function StatusPage() {
       )}
 
       <SectionHeader
+        margin="mb-8"
         eyebrow="Ingest streams"
         title="Is the extension writing to Supabase?"
         description="Counts and timestamps from Supabase, refreshed every 5 minutes."
@@ -393,6 +395,7 @@ export default async function StatusPage() {
       </Panel>
 
       <SectionHeader
+        margin="mb-8"
         eyebrow="How to use this page"
         title="Reading the signal"
         description="What to look for, and what to do when it's off."

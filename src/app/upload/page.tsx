@@ -1,4 +1,4 @@
-// Protected by middleware — only logged-in users see this page.
+// Protected by the proxy (src/proxy.ts): only logged-in users see this page.
 import DropZone from "@/components/DropZone";
 import { SectionHeader } from "@/components/ui/Panel";
 
