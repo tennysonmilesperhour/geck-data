@@ -7,6 +7,25 @@ deferred.
 
 ---
 
+## 2026-12-16: Feedle goes through Decodo
+
+- From 15 December air.feedle.me answered the GitHub runner's first request
+  with HTTP 429, so the 15 and 16 December runs stored nothing (the five
+  weekday runs before that stored about 6,000 rows each).
+- Feedle's home page and its getPetList server action now go through the
+  Decodo Web Scraping API whenever `DECODO_AUTH` is set, as plain requests
+  with no JS rendering. The server action is a POST, so `DecodoClient.fetch`
+  gained `http_method`, `body` (sent base64, as Decodo requires) and
+  `headers` (sent with `force_headers`, since Decodo drops caller headers
+  otherwise). The JS chunks try the runner first and fall back to Decodo.
+- Every Decodo request is counted by the monthly budget guard, and the job
+  log prints how many the Feedle walk used. The counter showed no use since
+  August, when MorphMarket moved to the residential proxy.
+- `FEEDLE_FETCH=direct` restores the old direct path; `=decodo` fails the run
+  if the key is missing.
+- Rejected: the MorphMarket residential proxy (`MORPHMARKET_PROXY_URL`). It
+  is sized and paid for MorphMarket, and Tennyson asked for Decodo.
+
 ## 2026-09-28: Japan and more Korean shops on Markets
 
 - Japan comes from Repsuki (repsuki.com), a reptile search site listing

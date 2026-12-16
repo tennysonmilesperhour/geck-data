@@ -1,6 +1,8 @@
 name: Weekday cross-platform shops
 
 # Public-storefront ingest for Feedle and Korean breeder shops (Korea),
+# (Feedle goes through the Decodo scraper API: since 15 Dec 2026 it answers
+# the runner's own IP with 429.)
 # Repsuki (Japan), terraristik.com (Europe), TikisGeckos and Altitude Exotics (US) into
 # cross_platform_listings, plus daily exchange rates and price snapshots. Does not touch MorphMarket tables
 # and must not share the scrape-listings concurrency group.
@@ -44,6 +46,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_DB_SCHEMA: ${{ vars.SUPABASE_DB_SCHEMA || 'public' }}
+          DECODO_AUTH: ${{ secrets.DECODO_AUTH }}
           TRIGGERED_BY: github_action_cross_platform
           SOURCE: ${{ inputs.source || 'all' }}
         working-directory: scripts

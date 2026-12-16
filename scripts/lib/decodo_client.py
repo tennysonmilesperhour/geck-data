@@ -13,6 +13,7 @@ Reference: https://docs.decodo.com/web-scraping-api
 """
 from __future__ import annotations
 
+import base64
 import os
 import random
 import sys
@@ -93,6 +94,9 @@ class DecodoClient:
         timeout_seconds: int = 60,
         proxy_pool: Optional[str] = None,
         browser_actions: Optional[list[dict[str, Any]]] = None,
+        http_method: Optional[str] = None,
+        body: Optional[str | bytes] = None,
+        headers: Optional[dict[str, str]] = None,
     ) -> DecodoResponse:
         """Fetch one URL through Decodo with retries on 429 and 5xx.
 
@@ -110,6 +114,11 @@ class DecodoClient:
         Required for MorphMarket's grid so the React app has time to
         hydrate and lay out the full set of listings before Decodo
         snapshots the DOM.
+
+        http_method='POST' with body sends a POST to the target (Decodo
+        wants the body base64-encoded). headers are passed to the target
+        with force_headers, because Decodo drops caller headers otherwise.
+        Feedle's getPetList server action needs all three.
         """
         payload: dict[str, Any] = {"url": url, "geo": geo}
         if headless:
@@ -118,6 +127,14 @@ class DecodoClient:
             payload["proxy_pool"] = proxy_pool
         if browser_actions:
             payload["browser_actions"] = browser_actions
+        if http_method and http_method.upper() != "GET":
+            payload["http_method"] = http_method.upper()
+        if body is not None:
+            raw = body.encode("utf-8") if isinstance(body, str) else body
+            payload["payload"] = base64.b64encode(raw).decode("ascii")
+        if headers:
+            payload["headers"] = dict(headers)
+            payload["force_headers"] = True
 
         attempt = 0
         last_exc: Optional[Exception] = None

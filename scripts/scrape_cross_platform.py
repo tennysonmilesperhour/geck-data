@@ -38,6 +38,8 @@ Env:
   MAX_PAGES                             list-page cap (default 250)
   PAGE_SLEEP_S                          pause between pages (default 0.35)
   USER_AGENT                            override the polite UA
+  DECODO_AUTH                           Feedle goes through Decodo when set
+  FEEDLE_FETCH                          auto (default), decodo or direct
 """
 from __future__ import annotations
 
@@ -185,6 +187,107 @@ def polite_get(url: str, **kwargs: Any) -> requests.Response:
 
 
 # ---------------------------------------------------------------------------
+# Feedle transport
+# ---------------------------------------------------------------------------
+#
+# From 15 Dec 2026 air.feedle.me answered the GitHub runner's first request
+# with 429, so every run stored nothing. Feedle's page, its JS chunks and the
+# getPetList server action now go through the Decodo Web Scraping API (a
+# residential IP per request) whenever DECODO_AUTH is set. Plain requests
+# without JS rendering, so each one is a cheap Decodo request; every one is
+# counted by the monthly budget guard (lib/budget.py) on real runs.
+#
+# FEEDLE_FETCH=direct forces the old direct path, =decodo requires Decodo.
+
+FEEDLE_DECODO_TRIES = 3
+_FEEDLE_DECODO: dict[str, Any] = {}
+
+
+def feedle_fetch_mode() -> str:
+    mode = os.environ.get("FEEDLE_FETCH", "auto").strip().lower() or "auto"
+    if mode not in ("auto", "decodo", "direct"):
+        raise ValueError(f"FEEDLE_FETCH must be auto, decodo or direct, not {mode!r}")
+    if mode == "auto":
+        return "decodo" if os.environ.get("DECODO_AUTH") else "direct"
+    if mode == "decodo" and not os.environ.get("DECODO_AUTH"):
+        raise RuntimeError("FEEDLE_FETCH=decodo but DECODO_AUTH is not set")
+    return mode
+
+
+def feedle_decodo():
+    """One DecodoClient per run, with the budget guard when Supabase is set."""
+    if "client" not in _FEEDLE_DECODO:
+        from lib.decodo_client import DecodoClient
+
+        budget = None
+        if os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SERVICE_KEY"):
+            try:
+                from lib.budget import DecodoBudget
+                from lib.supabase_client import get_supabase
+
+                budget = DecodoBudget(get_supabase())
+            except Exception as exc:  # noqa: BLE001
+                log(f"WARN feedle: no Decodo budget guard this run: {exc}")
+        _FEEDLE_DECODO["budget"] = budget
+        _FEEDLE_DECODO["client"] = DecodoClient(budget=budget)
+        _FEEDLE_DECODO["requests"] = 0
+    return _FEEDLE_DECODO["client"]
+
+
+def feedle_decodo_done() -> None:
+    """Log the run's Decodo use and save the budget tally."""
+    if "client" not in _FEEDLE_DECODO:
+        return
+    log(f"feedle: {_FEEDLE_DECODO.get('requests', 0)} Decodo requests this run")
+    budget = _FEEDLE_DECODO.get("budget")
+    if budget is not None:
+        budget.flush()
+    _FEEDLE_DECODO.clear()
+
+
+def _feedle_via_decodo(url: str, **kwargs: Any) -> str:
+    """Fetch through Decodo; retry when Feedle itself says 429 or 5xx."""
+    client = feedle_decodo()
+    status = None
+    for attempt in range(1, FEEDLE_DECODO_TRIES + 1):
+        resp = client.fetch(url, headless=None, **kwargs)
+        _FEEDLE_DECODO["requests"] = _FEEDLE_DECODO.get("requests", 0) + resp.attempts
+        status = resp.status_code
+        if status == 200:
+            return resp.html
+        if status != 429 and status < 500:
+            break
+        log(f"WARN feedle {status} via Decodo for {url} (try {attempt}/{FEEDLE_DECODO_TRIES})")
+        time.sleep(2 * attempt)
+    raise RuntimeError(f"Feedle returned HTTP {status} via Decodo for {url}")
+
+
+def feedle_get(url: str, *, prefer_direct: bool = False) -> str:
+    """GET a Feedle URL as text.
+
+    prefer_direct tries the runner first and falls back to Decodo, for the
+    static JS chunks, which are often served even when the page is not.
+    """
+    if feedle_fetch_mode() == "direct":
+        return polite_get(url).text
+    if prefer_direct:
+        try:
+            return polite_get(url).text
+        except Exception as exc:  # noqa: BLE001
+            log(f"feedle direct GET failed ({exc}); trying Decodo")
+    return _feedle_via_decodo(url)
+
+
+def feedle_post(url: str, body: str, headers: dict[str, str]) -> str:
+    """POST to Feedle and return the response text."""
+    if feedle_fetch_mode() == "direct":
+        resp = SESSION.post(url, data=body, timeout=REQUEST_TIMEOUT_S, headers=headers)
+        resp.raise_for_status()
+        return resp.text
+    return _feedle_via_decodo(url, http_method="POST", body=body, headers=headers)
+
+
+# ---------------------------------------------------------------------------
 # Feedle
 # ---------------------------------------------------------------------------
 
@@ -215,7 +318,7 @@ def discover_feedle_action_id(html: str, max_chunks: int = 40) -> str:
     # field names (the paging cursor among them) are set in another.
     for url in script_srcs(html, FEEDLE_ORIGIN)[:max_chunks]:
         try:
-            js = polite_get(url).text
+            js = feedle_get(url, prefer_direct=True)
         except Exception as exc:  # noqa: BLE001
             log(f"WARN feedle chunk {url}: {exc}")
             continue
@@ -283,19 +386,18 @@ def feedle_get_pet_list(
         None,
         None,
     ]
-    resp = SESSION.post(
+    text = feedle_post(
         FEEDLE_ORIGIN + "/",
-        data=json.dumps([payload]),
-        timeout=REQUEST_TIMEOUT_S,
-        headers={
+        json.dumps([payload]),
+        {
             "Accept": "text/x-component",
             "Content-Type": "text/plain;charset=UTF-8",
             "Next-Action": action_id,
             "Next-Router-State-Tree": json.dumps(tree),
+            "User-Agent": USER_AGENT,
         },
     )
-    resp.raise_for_status()
-    return parse_flight_result(resp.text)
+    return parse_flight_result(text)
 
 
 def frankfurter_usd_krw() -> Optional[float]:
@@ -468,9 +570,16 @@ def build_feedle_rows(
 
 
 def scrape_feedle(limit_pages: int) -> list[tuple[dict[str, Any], Optional[str]]]:
-    log("GET https://air.feedle.me/ (SSR bootstrap)")
-    home = polite_get(FEEDLE_ORIGIN + "/")
-    html = home.text
+    try:
+        return _scrape_feedle(limit_pages)
+    finally:
+        feedle_decodo_done()
+
+
+def _scrape_feedle(limit_pages: int) -> list[tuple[dict[str, Any], Optional[str]]]:
+    mode = feedle_fetch_mode()
+    log(f"GET https://air.feedle.me/ (SSR bootstrap, via {mode})")
+    html = feedle_get(FEEDLE_ORIGIN + "/")
     action_id = discover_feedle_action_id(html)
     air_rate = discover_feedle_rate(html)
     crested_code = discover_feedle_crested_code(html)
