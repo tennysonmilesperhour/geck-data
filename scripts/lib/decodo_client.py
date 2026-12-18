@@ -139,6 +139,7 @@ class DecodoClient:
         attempt = 0
         last_exc: Optional[Exception] = None
         last_status: Optional[int] = None
+        last_body = ""
         while attempt < max_retries:
             attempt += 1
             # Every attempt is one billed Decodo request, including
@@ -168,6 +169,9 @@ class DecodoClient:
             # 429 = rate limited. 5xx = transient Decodo failure. Both retry.
             if resp.status_code == 429 or 500 <= resp.status_code < 600:
                 last_status = resp.status_code
+                # Decodo says why in the body (rate limit, quota, plan
+                # expired); keep it for the failure message.
+                last_body = (resp.text or "").strip().replace("\n", " ")[:200]
                 backoff = self._backoff(attempt)
                 print(
                     f"[decodo] {resp.status_code} on attempt "
@@ -214,7 +218,7 @@ class DecodoClient:
         # last_exc (no network/parse exception is raised on those paths), so
         # the message used to read "... : None", hiding the real cause. Surface
         # the last HTTP status so scrape_runs.error_message and the logs say
-        # *why* — a persistent 429 across every attempt means the Decodo plan
+        # *why*. A persistent 429 across every attempt means the Decodo plan
         # is rate-limited or the monthly quota is exhausted (check the Decodo
         # dashboard subscription/usage), not a MorphMarket layout change.
         if last_exc is not None:
@@ -222,9 +226,11 @@ class DecodoClient:
         elif last_status == 429:
             detail = (
                 "every attempt returned HTTP 429 (Decodo rate-limited or "
-                "monthly quota exhausted — check the Decodo dashboard "
+                "monthly quota exhausted; check the Decodo dashboard "
                 "subscription/usage)"
             )
+            if last_body:
+                detail += f"; Decodo said: {last_body}"
         elif last_status is not None:
             detail = f"every attempt returned HTTP {last_status}"
         else:

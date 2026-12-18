@@ -45,6 +45,16 @@ class DecodoPost(unittest.TestCase):
         self.assertTrue(sent["force_headers"])
         self.assertNotIn("headless", sent)
 
+    def test_decodo_429_reason_reaches_the_error(self) -> None:
+        client = DecodoClient(auth="Basic abc", min_request_interval=0)
+        limited = mock.Mock(status_code=429, text='{"message":"Subscription expired"}')
+        with mock.patch.object(client.session, "post", return_value=limited), \
+                mock.patch("lib.decodo_client.time.sleep"):
+            with self.assertRaises(RuntimeError) as caught:
+                client.fetch("https://air.feedle.me/", max_retries=2)
+        self.assertIn("Subscription expired", str(caught.exception))
+        self.assertIn("HTTP 429", str(caught.exception))
+
     def test_plain_get_sends_no_post_fields(self) -> None:
         client = DecodoClient(auth="Basic abc", min_request_interval=0)
         with mock.patch.object(client.session, "post", return_value=decodo_body(200, "ok")) as post:
