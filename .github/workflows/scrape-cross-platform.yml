@@ -13,6 +13,11 @@ name: Weekday cross-platform shops
 on:
   schedule:
     - cron: '50 16 * * 1-5'
+  # Lets a Claude session start a run through the GitHub API (the cloud
+  # sandbox cannot reach the Actions endpoints). client_payload.source picks
+  # the source, default all.
+  repository_dispatch:
+    types: [scrape-cross-platform]
   workflow_dispatch:
     inputs:
       source:
@@ -47,8 +52,8 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_DB_SCHEMA: ${{ vars.SUPABASE_DB_SCHEMA || 'public' }}
           DECODO_AUTH: ${{ secrets.DECODO_AUTH }}
-          TRIGGERED_BY: github_action_cross_platform
-          SOURCE: ${{ inputs.source || 'all' }}
+          TRIGGERED_BY: ${{ github.event_name == 'repository_dispatch' && 'claude_dispatch_cross_platform' || 'github_action_cross_platform' }}
+          SOURCE: ${{ inputs.source || github.event.client_payload.source || 'all' }}
         working-directory: scripts
         run: python scrape_cross_platform.py --source="$SOURCE"
 
