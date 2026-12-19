@@ -79,6 +79,111 @@ function inferProven(row: SoldRow): boolean {
   return row.proven_breeder === true || /proven/i.test(row.maturity ?? "");
 }
 
+
+type Admin = ReturnType<typeof createAdminClient>;
+
+const LISTING_PAGE = 1000;
+const MARKET_FIELDS =
+  "id, price_usd_equivalent, price, maturity, sex, weight, proven_breeder, species";
+
+async function fetchAllPages<T>(
+  loadPage: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ rows: T[]; error: string | null }> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += LISTING_PAGE) {
+    const { data, error } = await loadPage(from, from + LISTING_PAGE - 1);
+    if (error) return { rows, error: error.message };
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < LISTING_PAGE) return { rows, error: null };
+  }
+}
+
+function asMarketListing(
+  raw: (SoldRow & { species: string | null }) | Array<SoldRow & { species: string | null }> | null,
+): (SoldRow & { species: string | null }) | null {
+  if (!raw) return null;
+  return Array.isArray(raw) ? raw[0] ?? null : raw;
+}
+
+function acceptSoldRow(
+  ml: (SoldRow & { species: string | null }) | null,
+  rows: Array<{ price: number; row: SoldRow }>,
+  seen: Set<string>,
+) {
+  if (!ml) return;
+  if (seen.has(ml.id)) return;
+  if (ml.species && ml.species !== "crested" && ml.species !== "unknown") return;
+  const price = ml.price_usd_equivalent ?? ml.price;
+  if (!price || price <= 0 || price >= 10_000) return;
+  seen.add(ml.id);
+  rows.push({ price, row: ml });
+}
+
+// Load comps for the adjustment refresh from both sold pools, matching
+// v_sold_reconciled: captured listing_status_events (status=sold), plus
+// inferred disappearances (listings.sold_at set and still is_active=false).
+// Captured rows win when a listing is in both pools. Active listings with a
+// leftover sold_at are excluded — those came back for sale.
+async function loadSoldRowsForAdjustments(
+  admin: Admin,
+  since: string,
+): Promise<{ rows: Array<{ price: number; row: SoldRow }>; error: string | null }> {
+  const rows: Array<{ price: number; row: SoldRow }> = [];
+  const seen = new Set<string>();
+
+  const captured = await fetchAllPages(async (from, to) =>
+    admin
+      .from("listing_status_events")
+      .select(
+        `listing_id, observed_at, market_listings(${MARKET_FIELDS})`,
+      )
+      .eq("status", "sold")
+      .gte("observed_at", since)
+      .range(from, to),
+  );
+  if (captured.error) return { rows, error: captured.error };
+  for (const r of captured.rows as Array<{
+    listing_id: string;
+    market_listings:
+      | (SoldRow & { species: string | null })
+      | Array<SoldRow & { species: string | null }>
+      | null;
+  }>) {
+    acceptSoldRow(asMarketListing(r.market_listings), rows, seen);
+  }
+
+  const inferred = await fetchAllPages(async (from, to) =>
+    admin
+      .from("listings")
+      .select("listing_id, sold_at")
+      .not("sold_at", "is", null)
+      .eq("is_active", false)
+      .gte("sold_at", since)
+      .range(from, to),
+  );
+  if (inferred.error) return { rows, error: inferred.error };
+
+  const needed: string[] = [];
+  for (const r of inferred.rows as Array<{ listing_id: string }>) {
+    const id = `mm_${r.listing_id}`;
+    if (!seen.has(id)) needed.push(id);
+  }
+  for (let i = 0; i < needed.length; i += LISTING_PAGE) {
+    const batch = needed.slice(i, i + LISTING_PAGE);
+    const { data, error } = await admin
+      .from("market_listings")
+      .select(MARKET_FIELDS)
+      .in("id", batch);
+    if (error) return { rows, error: error.message };
+    for (const ml of (data ?? []) as Array<SoldRow & { species: string | null }>) {
+      acceptSoldRow(ml, rows, seen);
+    }
+  }
+
+  return { rows, error: null };
+}
+
 export async function POST(req: NextRequest) {
   const presented =
     req.headers.get("authorization")?.replace(/^Bearer /, "") ??
@@ -112,37 +217,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "admin" }, { status: 500 });
   }
 
-  // Pull every sold listing in the window. The join fetches each market_listing
-  // and its sold event; we limit to crested-or-unknown species per the
-  // product scope.
+  // Both sold pools in the window: captured events, and inferred
+  // disappearances that have not come back for sale. Crested-or-unknown
+  // only, same as before. See loadSoldRowsForAdjustments.
   const since = new Date(Date.now() - windowDays * 86400_000).toISOString();
-  const { data: sales, error } = await admin
-    .from("listing_status_events")
-    .select(
-      "listing_id, observed_at, market_listings(id, price_usd_equivalent, price, maturity, sex, weight, proven_breeder, species)",
-    )
-    .eq("status", "sold")
-    .gte("observed_at", since)
-    .limit(20000);
+  const { rows, error } = await loadSoldRowsForAdjustments(admin, since);
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  const rows: Array<{ price: number; row: SoldRow }> = [];
-  for (const r of ((sales ?? []) as unknown) as Array<{
-    listing_id: string;
-    market_listings:
-      | (SoldRow & { species: string | null })
-      | Array<SoldRow & { species: string | null }>
-      | null;
-  }>) {
-    const mlRaw = r.market_listings;
-    const ml = Array.isArray(mlRaw) ? mlRaw[0] ?? null : mlRaw;
-    if (!ml) continue;
-    if (ml.species && ml.species !== "crested" && ml.species !== "unknown") continue;
-    const price = ml.price_usd_equivalent ?? ml.price;
-    if (!price || price <= 0 || price >= 10_000) continue;
-    rows.push({ price, row: ml });
+    return NextResponse.json({ error }, { status: 500 });
   }
 
   if (rows.length === 0) {

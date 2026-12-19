@@ -281,6 +281,8 @@ def _flatten_product_jsonld(item: dict[str, Any]) -> Optional[dict[str, Any]]:
         "last_seen_at": now_iso,
         "last_updated_at": now_iso,
         "is_active": True,
+        # Explicit null so a live recrawl clears a leftover sold_at stamp.
+        "sold_at": None,
     }
 
     # Pull a few common additionalProperty values into top-level columns.
