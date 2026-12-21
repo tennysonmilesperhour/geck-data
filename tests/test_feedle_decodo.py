@@ -55,6 +55,21 @@ class DecodoPost(unittest.TestCase):
         self.assertIn("Subscription expired", str(caught.exception))
         self.assertIn("HTTP 429", str(caught.exception))
 
+    def test_api_key_uses_the_web_data_api(self) -> None:
+        with mock.patch.dict(os.environ, {"DECODO_API_KEY": "k123", "DECODO_AUTH": "Basic old"}):
+            client = DecodoClient(min_request_interval=0)
+        self.assertEqual(client.endpoint, "https://data.decodo.com/v1/scrape")
+        self.assertEqual(client.session.headers["Authorization"], "Bearer k123")
+        with mock.patch.object(client.session, "post", return_value=decodo_body(200, "ok")) as post:
+            client.fetch("https://air.feedle.me/", headless=None)
+        self.assertEqual(post.call_args.args[0], "https://data.decodo.com/v1/scrape")
+
+    def test_legacy_token_without_api_key(self) -> None:
+        with mock.patch.dict(os.environ, {"DECODO_API_KEY": "", "DECODO_AUTH": "dXNlcjpwYXNz"}):
+            client = DecodoClient(min_request_interval=0)
+        self.assertEqual(client.endpoint, "https://scraper-api.decodo.com/v2/scrape")
+        self.assertEqual(client.session.headers["Authorization"], "Basic dXNlcjpwYXNz")
+
     def test_plain_get_sends_no_post_fields(self) -> None:
         client = DecodoClient(auth="Basic abc", min_request_interval=0)
         with mock.patch.object(client.session, "post", return_value=decodo_body(200, "ok")) as post:
@@ -69,7 +84,7 @@ class FeedleTransport(unittest.TestCase):
         scp._FEEDLE_DECODO.clear()
         self.env = mock.patch.dict(
             os.environ,
-            {"DECODO_AUTH": "Basic abc", "FEEDLE_FETCH": "auto", "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""},
+            {"DECODO_AUTH": "Basic abc", "DECODO_API_KEY": "", "FEEDLE_FETCH": "auto", "SUPABASE_URL": "", "SUPABASE_SERVICE_KEY": ""},
         )
         self.env.start()
 
@@ -79,6 +94,8 @@ class FeedleTransport(unittest.TestCase):
 
     def test_mode(self) -> None:
         self.assertEqual(scp.feedle_fetch_mode(), "decodo")
+        with mock.patch.dict(os.environ, {"DECODO_AUTH": "", "DECODO_API_KEY": "k"}):
+            self.assertEqual(scp.feedle_fetch_mode(), "decodo")
         with mock.patch.dict(os.environ, {"DECODO_AUTH": ""}):
             self.assertEqual(scp.feedle_fetch_mode(), "direct")
             with mock.patch.dict(os.environ, {"FEEDLE_FETCH": "decodo"}):

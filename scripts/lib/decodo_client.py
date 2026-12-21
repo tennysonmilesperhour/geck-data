@@ -24,6 +24,11 @@ from typing import Any, Optional
 import requests
 
 DECODO_ENDPOINT = "https://scraper-api.decodo.com/v2/scrape"
+# The Web Data API, Decodo's current product. Same request fields and the
+# same {"results": [...]} envelope, but a Bearer API key instead of the
+# legacy Basic token. Used when DECODO_API_KEY is set (Dec 2026: the legacy
+# Web Scraping API subscription lapsed; the Web Data API one is active).
+DECODO_DATA_ENDPOINT = "https://data.decodo.com/v1/scrape"
 
 # Hard floor between requests in seconds. The Decodo plan caps us at 10/s
 # but in practice running closer to 5/s leaves headroom for retries and
@@ -55,15 +60,22 @@ class DecodoClient:
         # fetch() raises BudgetExceededError once the safety threshold is
         # crossed. Duck-typed so this module has no import dependency.
         self.budget = budget
-        self.auth = auth or os.environ.get("DECODO_AUTH", "")
-        if not self.auth:
-            sys.exit(
-                "ERROR: DECODO_AUTH is not set. It should be the full Basic "
-                "auth header value, e.g. 'Basic dXNlcjpwYXNz'."
-            )
-        if not self.auth.lower().startswith("basic "):
-            # Most users paste just the base64 part. Be forgiving.
-            self.auth = f"Basic {self.auth}"
+        api_key = "" if auth else os.environ.get("DECODO_API_KEY", "").strip()
+        if api_key:
+            self.endpoint = DECODO_DATA_ENDPOINT
+            self.auth = api_key if api_key.lower().startswith("bearer ") else f"Bearer {api_key}"
+        else:
+            self.endpoint = DECODO_ENDPOINT
+            self.auth = auth or os.environ.get("DECODO_AUTH", "")
+            if not self.auth:
+                sys.exit(
+                    "ERROR: neither DECODO_API_KEY nor DECODO_AUTH is set. "
+                    "DECODO_API_KEY is a Web Data API key; DECODO_AUTH is the "
+                    "legacy Basic auth value, e.g. 'Basic dXNlcjpwYXNz'."
+                )
+            if not self.auth.lower().startswith("basic "):
+                # Most users paste just the base64 part. Be forgiving.
+                self.auth = f"Basic {self.auth}"
 
         self.session = requests.Session()
         self.session.headers.update(
@@ -151,7 +163,7 @@ class DecodoClient:
             self._respect_rate_limit()
             try:
                 resp = self.session.post(
-                    DECODO_ENDPOINT,
+                    self.endpoint,
                     json=payload,
                     timeout=timeout_seconds,
                 )

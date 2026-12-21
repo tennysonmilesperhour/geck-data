@@ -38,7 +38,8 @@ Env:
   MAX_PAGES                             list-page cap (default 250)
   PAGE_SLEEP_S                          pause between pages (default 0.35)
   USER_AGENT                            override the polite UA
-  DECODO_AUTH                           Feedle goes through Decodo when set
+  DECODO_API_KEY                        Web Data API key; Feedle goes through Decodo
+  DECODO_AUTH                           legacy Basic token, used if no API key
   FEEDLE_FETCH                          auto (default), decodo or direct
 """
 from __future__ import annotations
@@ -203,14 +204,18 @@ FEEDLE_DECODO_TRIES = 3
 _FEEDLE_DECODO: dict[str, Any] = {}
 
 
+def _decodo_configured() -> bool:
+    return bool(os.environ.get("DECODO_API_KEY") or os.environ.get("DECODO_AUTH"))
+
+
 def feedle_fetch_mode() -> str:
     mode = os.environ.get("FEEDLE_FETCH", "auto").strip().lower() or "auto"
     if mode not in ("auto", "decodo", "direct"):
         raise ValueError(f"FEEDLE_FETCH must be auto, decodo or direct, not {mode!r}")
     if mode == "auto":
-        return "decodo" if os.environ.get("DECODO_AUTH") else "direct"
-    if mode == "decodo" and not os.environ.get("DECODO_AUTH"):
-        raise RuntimeError("FEEDLE_FETCH=decodo but DECODO_AUTH is not set")
+        return "decodo" if _decodo_configured() else "direct"
+    if mode == "decodo" and not _decodo_configured():
+        raise RuntimeError("FEEDLE_FETCH=decodo but neither DECODO_API_KEY nor DECODO_AUTH is set")
     return mode
 
 
