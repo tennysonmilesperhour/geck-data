@@ -254,8 +254,10 @@ def _feedle_via_decodo(url: str, **kwargs: Any) -> str:
     """Fetch through Decodo; retry when Feedle itself says 429 or 5xx."""
     client = feedle_decodo()
     status = None
+    snippet = ""
     for attempt in range(1, FEEDLE_DECODO_TRIES + 1):
         resp = client.fetch(url, headless=None, **kwargs)
+        snippet = (resp.html or "").strip().replace("\n", " ")[:120]
         _FEEDLE_DECODO["requests"] = _FEEDLE_DECODO.get("requests", 0) + resp.attempts
         status = resp.status_code
         if status == 200:
@@ -264,7 +266,7 @@ def _feedle_via_decodo(url: str, **kwargs: Any) -> str:
             break
         log(f"WARN feedle {status} via Decodo for {url} (try {attempt}/{FEEDLE_DECODO_TRIES})")
         time.sleep(2 * attempt)
-    raise RuntimeError(f"Feedle returned HTTP {status} via Decodo for {url}")
+    raise RuntimeError(f"Feedle returned HTTP {status} via Decodo for {url}: {snippet}")
 
 
 def feedle_get(url: str, *, prefer_direct: bool = False) -> str:
@@ -718,6 +720,11 @@ def _feedle_pages(
             result = feedle_get_pet_list(action_id, payload)
         except Exception as exc:  # noqa: BLE001
             log(f"ERROR getPetList page {page}: {exc}")
+            # Keep it on the scrape_runs row: the job log is not always
+            # reachable, and a walk that stops here stores nothing.
+            FEEDLE_SHORTFALL.append(
+                f"getPetList page {page} (sold={sold_flag}, action={action_id[:12]}): {str(exc)[:200]}"
+            )
             break
         pets = result.get("data") or []
         count = result.get("count")
