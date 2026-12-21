@@ -1005,3 +1005,14 @@ These are blocking Phase 1. Each has a recommended answer.
 - Deferred two owner-supplied secrets: `SUPABASE_DB_URL` for automated DDL and
   `DISCORD_OPS_WEBHOOK` for failure notifications. Production migrations still
   need to be applied and verified through the Supabase MCP when those are absent.
+
+## 2026-12-21: Feedle skipped
+
+- Since 15 Dec 2026 Feedle has refused automated requests from our runners.
+  The owner chose to skip it rather than fetch around that block through a
+  scraping proxy.
+- `FEEDLE_SKIPPED` in `scripts/scrape_cross_platform.py` makes every run log
+  "feedle: skipped" and move on, so the weekday job stays green on the other
+  sources. Existing Feedle rows stay in `cross_platform_listings` and age out
+  of freshness as usual. The scraper code is kept so it can be switched back
+  on if Feedle offers a sanctioned feed.

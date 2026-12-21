@@ -38,7 +38,7 @@ Env:
   MAX_PAGES                             list-page cap (default 250)
   PAGE_SLEEP_S                          pause between pages (default 0.35)
   USER_AGENT                            override the polite UA
-  DECODO_API_KEY                        Web Data API key; Feedle goes through Decodo
+  DECODO_API_KEY                        Web Data API key (Feedle is skipped, FEEDLE_SKIPPED)
   DECODO_AUTH                           legacy Basic token, used if no API key
   FEEDLE_FETCH                          auto (default), decodo or direct
 """
@@ -1419,6 +1419,13 @@ def source_shortfall(scrape_type: str) -> Optional[str]:
     return "; ".join(parts)[:500]
 
 
+# Feedle is off (owner decision, 21 Dec 2026). Since 15 Dec it has refused
+# automated requests from our runners, and the owner chose to skip it rather
+# than fetch around that block through a scraping proxy. The scraper code stays so it can be
+# switched back on if Feedle offers a sanctioned feed.
+FEEDLE_SKIPPED = True
+
+
 def collect(source: str, pages: int) -> list[tuple[dict[str, Any], Optional[str]]]:
     """Walk each requested catalog. A failure in one does not skip the rest."""
     SOURCE_ERRORS.clear()
@@ -1441,6 +1448,9 @@ def collect(source: str, pages: int) -> list[tuple[dict[str, Any], Optional[str]
     pairs: list[tuple[dict[str, Any], Optional[str]]] = []
     for name in ("feedle", "tikis", "altitude", "kr_shops", "terraristik", "repsuki"):
         if not wanted[name]:
+            continue
+        if name == "feedle" and FEEDLE_SKIPPED:
+            log("feedle: skipped (turned off 21 Dec 2026, see DECISIONS.md)")
             continue
         try:
             rows = scrapers[name](pages)
