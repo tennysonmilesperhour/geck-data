@@ -1548,6 +1548,9 @@ def main() -> int:
     for scrape_type, platforms, wanted in groups:
         if not wanted:
             continue
+        if scrape_type == "cross_platform_feedle" and FEEDLE_SKIPPED:
+            # Turned off on purpose: no run row, and not a failed run.
+            continue
         group = [p for p in pairs if p[0]["platform"] in platforms]
         if not group:
             # A source that returns nothing is broken, not quiet. Record it

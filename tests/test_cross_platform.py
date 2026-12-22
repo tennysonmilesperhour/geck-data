@@ -375,6 +375,40 @@ class AltitudeCurrentCatalog(unittest.TestCase):
 
 
 class CollectIsolation(unittest.TestCase):
+    def test_skipped_feedle_is_not_a_failed_run(self) -> None:
+        import sys
+        from unittest import mock
+
+        import scrape_cross_platform as scp
+
+        def row(platform: str) -> tuple:
+            return ({"platform": platform, "external_id": platform}, None)
+
+        started: list[str] = []
+        empty: list[str] = []
+        supabase_mod = mock.Mock()
+        supabase_mod.get_supabase.return_value = mock.Mock()
+        feedle = mock.Mock()
+        with mock.patch.object(scp, "FEEDLE_SKIPPED", True), \
+                mock.patch.object(scp, "scrape_feedle", feedle), \
+                mock.patch.object(scp, "scrape_tikis", return_value=[row("tikis_geckos")]), \
+                mock.patch.object(scp, "scrape_altitude", return_value=[]), \
+                mock.patch.object(scp, "scrape_kr_shops", return_value=[row("kr_shops")]), \
+                mock.patch.object(scp, "scrape_terraristik", return_value=[row("terraristik")]), \
+                mock.patch.object(scp, "scrape_repsuki", return_value=[row("repsuki")]), \
+                mock.patch.object(scp, "update_fx_rates", return_value={}), \
+                mock.patch.object(scp, "record_observations"), \
+                mock.patch.object(scp, "run_group", side_effect=lambda s, t, g, d, f: started.append(t) or (len(g), len(g), 0)), \
+                mock.patch.object(scp, "record_empty_run", side_effect=lambda s, t, f: empty.append(t)), \
+                mock.patch.object(sys, "argv", ["scrape_cross_platform.py", "--source=all"]), \
+                mock.patch.dict(sys.modules, {"lib.supabase_client": supabase_mod, "lib.after_scrape": mock.Mock()}):
+            code = scp.main()
+
+        self.assertEqual(code, 0)
+        feedle.assert_not_called()
+        self.assertNotIn("cross_platform_feedle", started + empty)
+        self.assertIn("cross_platform_shops", started)
+
     def test_earlier_and_later_source_errors_do_not_drop_the_rest(self) -> None:
         from unittest import mock
 
@@ -383,7 +417,8 @@ class CollectIsolation(unittest.TestCase):
         altitude_row = ({"platform": "altitude_exotics", "external_id": "sku"}, None)
         terra_row = ({"platform": "terraristik", "external_id": "ad"}, None)
         repsuki_row = ({"platform": "repsuki", "external_id": "jp"}, None)
-        with mock.patch.object(scp, "scrape_feedle", side_effect=RuntimeError("feedle down")), \
+        with mock.patch.object(scp, "FEEDLE_SKIPPED", False), \
+                mock.patch.object(scp, "scrape_feedle", side_effect=RuntimeError("feedle down")), \
                 mock.patch.object(scp, "scrape_tikis", return_value=[]), \
                 mock.patch.object(scp, "scrape_altitude", return_value=[altitude_row]), \
                 mock.patch.object(scp, "scrape_kr_shops", side_effect=RuntimeError("shop down")), \
@@ -435,7 +470,8 @@ class CollectIsolation(unittest.TestCase):
 
         supabase_mod = mock.Mock()
         supabase_mod.get_supabase.return_value = mock.Mock()
-        with mock.patch.object(scp, "scrape_feedle", return_value=[row("feedle_air", "a"), row("feedle_kr", "k")]), \
+        with mock.patch.object(scp, "FEEDLE_SKIPPED", False), \
+                mock.patch.object(scp, "scrape_feedle", return_value=[row("feedle_air", "a"), row("feedle_kr", "k")]), \
                 mock.patch.object(scp, "scrape_tikis", return_value=[row("tikis_geckos", "t")]), \
                 mock.patch.object(scp, "scrape_kr_shops", return_value=[row("kr_shops", "s")]), \
                 mock.patch.object(scp, "scrape_terraristik", return_value=[row("terraristik", "e")]), \
