@@ -1,4 +1,4 @@
-name: Weekday cross-platform shops
+name: Daily cross-platform shops
 
 # Public-storefront ingest for Korean breeder shops (Korea; Feedle is
 # skipped since 21 Dec 2026, see DECISIONS.md),
@@ -11,7 +11,7 @@ name: Weekday cross-platform shops
 # start together. Revisit after the fall DST change (MST is UTC-7).
 on:
   schedule:
-    - cron: '50 16 * * 1-5'
+    - cron: '50 16 * * *'
   # Lets a Claude session start a run through the GitHub API (the cloud
   # sandbox cannot reach the Actions endpoints). client_payload.source picks
   # the source, default all.
@@ -62,4 +62,4 @@ jobs:
         uses: ./.github/actions/notify-failure
         with:
           webhook-url: ${{ secrets.DISCORD_OPS_WEBHOOK }}
-          context: "Weekday cross-platform ingest (Feedle, Korean shops, terraristik, US shops) did not complete."
+          context: "Daily cross-platform ingest (Feedle, Korean shops, terraristik, US shops) did not complete."
