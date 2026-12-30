@@ -1406,13 +1406,15 @@ def fetch_catalog_page(
             f"only {count} items" if count < CATALOG_PAGE_MIN_ITEMS
             else "no next page reported"
         )
-        if attempt >= retries:
+        # Without a {session} username template there is no new exit to try,
+        # so a retry would only raise. Go straight to the natural-end check.
+        if attempt >= retries or not _can_rotate_proxy(fetcher):
             if page > 1 and not list_page_has_next(payload):
                 # Preserve the natural-end path so the minimum-page guard
                 # can report the early stop and keep mark_unseen off.
                 log(
                     f"WARN catalog page {page} still appears truncated after "
-                    f"{retries} session retries; treating it as a natural end "
+                    f"{attempt} session retries; treating it as a natural end "
                     "for the minimum-page guard"
                 )
                 return payload

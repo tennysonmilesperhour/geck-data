@@ -299,6 +299,20 @@ class CatalogPageSanityTests(unittest.TestCase):
         fetcher.rotate_proxy_session.assert_called_once_with()
         fetcher.preflight_us.assert_called_once_with()
 
+    def test_short_last_page_without_rotation_is_natural_end(self) -> None:
+        fetcher = mock.Mock()
+        fetcher.exit_country = "US"
+        fetcher.can_rotate_proxy_session.return_value = False
+        last = {"results": [{} for _ in range(4)]}
+        with patch.object(api, "fetch_list_page", return_value=last):
+            self.assertEqual(
+                api.fetch_catalog_page(
+                    818, fetcher, min_pages=823, backoffs=(), retries=2
+                ),
+                last,
+            )
+        fetcher.rotate_proxy_session.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
